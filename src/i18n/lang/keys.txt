@@ -216,6 +216,7 @@ Icons grow under the pointer
 Images
 In Explorer and on the desktop; arrow keys go on, Space or Esc closes
 In {} days
+Inside the player
 Install
 Install and restart
 Install update
@@ -332,6 +333,7 @@ No paired devices
 No place by that name
 No screenshot
 No sound device
+No volume slider found
 No wireless displays found
 None. Use the bell-off button on a notification to mute its app.
 None. Use the button on a clipboard item to skip its app.
@@ -422,6 +424,7 @@ PixelPerch isn't in that folder any more
 PixelPerch needs Windows 11.
 PixelPerch's controls on the island, or Windows' quick settings
 PixelPerch's own dock
+Player in Windows' mixer
 Player to follow
 Pop up when Windows' banners are off
 Popup time
@@ -625,6 +628,7 @@ Version {}
 Violet
 Voice access
 Volume
+Volume in the Music tab
 Volume mixer
 Volume per app
 Volume with the wheel
@@ -635,6 +639,7 @@ Wallpapers
 Weather
 Website
 What drops down from the island
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open
 What the closed island shows
 What you copy, kept for later
 Whatever you start shows up here
@@ -647,6 +652,7 @@ Which assistants the AI tab shows
 Which monitor shows the island
 Which tabs the open island has, and their keys
 While something plays
+Whole PC
 Wi-Fi
 Wi-Fi is off
 Wi-Fi or cable; a click shows how fast it is

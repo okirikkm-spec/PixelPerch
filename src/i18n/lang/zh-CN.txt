@@ -737,3 +737,9 @@ Smooth tab switching	平滑切换标签页
 Tabs fade and slide into each other instead of switching at once	标签页之间以淡入淡出和滑动过渡，而不是瞬间切换
 Tab switch time	标签页切换时长
 How long the change from one tab to another takes	从一个标签页切换到另一个所需的时间
+Volume in the Music tab	音乐标签页中的音量
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	滑块调节的对象。播放器内：播放器自己的滑块（如 Spotify），需其窗口已打开
+Whole PC	整台电脑
+Player in Windows' mixer	Windows 混音器中的播放器
+Inside the player	播放器内
+No volume slider found	未找到音量滑块

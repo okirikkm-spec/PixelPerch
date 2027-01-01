@@ -737,3 +737,9 @@ Smooth tab switching	부드러운 탭 전환
 Tabs fade and slide into each other instead of switching at once	탭이 즉시 바뀌지 않고 서로 페이드 및 슬라이드되며 전환됩니다
 Tab switch time	탭 전환 시간
 How long the change from one tab to another takes	한 탭에서 다른 탭으로 바뀌는 데 걸리는 시간
+Volume in the Music tab	음악 탭의 볼륨
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	슬라이더가 바꾸는 것. 플레이어 안: 창이 열려 있는 동안 Spotify 등 플레이어 자체의 슬라이더
+Whole PC	PC 전체
+Player in Windows' mixer	Windows 믹서의 플레이어
+Inside the player	플레이어 안
+No volume slider found	볼륨 슬라이더 없음

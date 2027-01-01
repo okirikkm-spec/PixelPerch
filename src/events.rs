@@ -64,6 +64,9 @@ pub enum AppEvent {
     AudioDeviceChanged,
     /// The media session to show changed (None: nothing is playing anywhere).
     Media(Option<crate::music::MediaSnapshot>),
+    /// The level of the volume slider inside the player `app_id` (0..=1), or
+    /// None when it has none we can reach.
+    PlayerVolume { app_id: String, level: Option<f32> },
     /// Lyrics for (title, artist); empty when none were found.
     Lyrics { key: (String, String), lines: Vec<crate::music::lyrics::LyricLine> },
     /// The weather at `place` (as the user typed it), or why there is none.

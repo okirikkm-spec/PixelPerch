@@ -482,6 +482,7 @@ impl App {
         let taskbar_created = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
         crate::calendar::feeds::set_notes(cfg.calendar.notes);
         crate::music::session::set_player(&cfg.music.player);
+        crate::music::panel::set_volume_mode(cfg.music.volume);
         let panels = arrange_panels(&panel_ids(&cfg), Vec::new(), &tx);
         config::watch::spawn(config::data_dir(), tx.clone());
         let mut app = App {
@@ -1726,6 +1727,7 @@ impl App {
             }
             AppEvent::Media(_)
             | AppEvent::Lyrics { .. }
+            | AppEvent::PlayerVolume { .. }
             | AppEvent::Weather { .. }
             | AppEvent::TimerEnded(_)
             | AppEvent::ReminderDue
@@ -1839,6 +1841,7 @@ impl App {
         self.set_island_theme();
         crate::calendar::feeds::set_notes(self.cfg.current.calendar.notes);
         crate::music::session::set_player(&self.cfg.current.music.player);
+        crate::music::panel::set_volume_mode(self.cfg.current.music.volume);
         self.tray.set_visible(tray_visible(&self.cfg.current));
         if !self.cfg.current.island.tab_smooth {
             self.tab_slide = TabSlide::default();

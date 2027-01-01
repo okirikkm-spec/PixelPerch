@@ -737,3 +737,9 @@ Smooth tab switching	Плавная смена вкладок
 Tabs fade and slide into each other instead of switching at once	Вкладки плавно сменяют друг друга с затуханием и сдвигом, а не переключаются мгновенно
 Tab switch time	Длительность смены вкладок
 How long the change from one tab to another takes	Сколько времени занимает переход с одной вкладки на другую
+Volume in the Music tab	Громкость во вкладке «Музыка»
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	Что меняет ползунок. Внутри плеера: его собственный ползунок, например в Spotify, пока открыто его окно
+Whole PC	Весь компьютер
+Player in Windows' mixer	Плеер в микшере Windows
+Inside the player	Внутри плеера
+No volume slider found	Ползунок не найден

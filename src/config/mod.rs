@@ -364,6 +364,21 @@ pub struct MusicCfg {
     pub icons_only: bool,
     /// The time between the cover and the bars on the closed island (#57).
     pub clock: bool,
+    /// What the volume slider in the Music tab changes.
+    pub volume: MusicVolume,
+}
+
+/// Whose volume the Music tab's slider is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum MusicVolume {
+    /// The whole PC's.
+    System,
+    /// The player's row in Windows' volume mixer.
+    #[default]
+    Mixer,
+    /// The slider inside the player itself (`music/slider.rs`).
+    Player,
 }
 
 /// The AI tab (#27): which of the well-known assistants it shows, and the

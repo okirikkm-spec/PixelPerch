@@ -737,3 +737,9 @@ Smooth tab switching	Troca de abas suave
 Tabs fade and slide into each other instead of switching at once	As abas surgem e deslizam suavemente umas sobre as outras em vez de trocar de uma vez
 Tab switch time	Duração da troca de aba
 How long the change from one tab to another takes	Quanto tempo leva a troca de uma aba para outra
+Volume in the Music tab	Volume na aba Música
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	O que o controle muda. Dentro do player: o controle dele, como o do Spotify, enquanto a janela estiver aberta
+Whole PC	Todo o PC
+Player in Windows' mixer	Player no mixer do Windows
+Inside the player	Dentro do player
+No volume slider found	Nenhum controle de volume

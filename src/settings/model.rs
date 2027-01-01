@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::config::{Backdrop, Rgba, BarApps, BatteryOpens, QuickButton, StartLogo, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, BarWidth, Config, Dodge, FollowMode, Idle, PANELS, Shape, SortBy, with_panel};
+use crate::config::{Backdrop, Rgba, BarApps, BatteryOpens, QuickButton, StartLogo, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, BarWidth, Config, Dodge, FollowMode, Idle, PANELS, Shape, SortBy, with_panel, MusicVolume};
 use crate::i18n::Lang;
 use crate::layout::{OPEN_WIDTH_MIN, SLIM_H_MAX, SLIM_H_MIN};
 use crate::panels::PanelId;
@@ -539,6 +539,20 @@ pub fn pages() -> Vec<Page> {
                 row(k!("Island in the music's colour"), k!("While something plays"), toggle("music", "tint", |c| c.music.tint)),
                 row(k!("Clock while music plays"), k!("On the closed island, between the cover and the bars"), toggle("music", "clock", |c| c.music.clock)),
                 row(k!("Only icons on the buttons"), k!("Under the record: the apps' icons, without their names"), toggle("music", "icons_only", |c| c.music.icons_only)),
+                row(
+                    k!("Volume in the Music tab"),
+                    k!("What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open"),
+                    Control::Choice {
+                        table: "music",
+                        key: "volume",
+                        options: &[("system", k!("Whole PC")), ("mixer", k!("Player in Windows' mixer")), ("player", k!("Inside the player"))],
+                        get: |c| match c.music.volume {
+                            MusicVolume::System => "system",
+                            MusicVolume::Mixer => "mixer",
+                            MusicVolume::Player => "player",
+                        },
+                    },
+                ),
                 row(k!("Player to follow"), k!("When several apps have music, the island shows this one"), Control::Player),
             ],
         },

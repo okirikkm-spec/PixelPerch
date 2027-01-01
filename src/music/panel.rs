@@ -3,16 +3,17 @@
 
 use crate::i18n::tr;
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 use windows::Win32::System::SystemInformation::GetTickCount64;
 
 use super::lyrics::{LyricLine, TrackQuery, current_line, fetch};
 use super::session::MusicService;
+use super::slider::PlayerSlider;
 use super::timeline::{estimate_position, steady_position};
 use super::{MediaSnapshot, MusicAction, empty};
-use crate::config::Rgba;
+use crate::config::{MusicVolume, Rgba};
 use crate::controls::audio::{AppVolume, Audio};
 use crate::events::{AppEvent, EventSender};
 use crate::layout::RectF;
@@ -67,8 +68,40 @@ const LYRIC_H: f32 = 44.0;
 const CONTROLS_CY: f32 = 34.0;
 const NO_LYRICS: &str = k!("No lyrics for this track");
 
-/// How often an open Music tab re-reads the player's own volume (ms).
+const NO_SLIDER: &str = k!("No volume slider found");
+
+/// How often an open Music tab re-reads the volume (ms).
 const VOLUME_REFRESH_MS: u64 = 1000;
+/// Levels read this soon after a change here may be from before it (ms).
+const VOLUME_SETTLE_MS: u64 = 700;
+/// What an unmuted player goes to when its level before is not known.
+const UNMUTED: f32 = 0.5;
+
+/// Whose volume the row shows (`music.volume`).
+static VOLUME_MODE: Mutex<MusicVolume> = Mutex::new(MusicVolume::Mixer);
+
+/// An open tab follows at its next read.
+pub fn set_volume_mode(mode: MusicVolume) {
+    if let Ok(mut m) = VOLUME_MODE.lock() {
+        *m = mode;
+    }
+}
+
+fn volume_mode() -> MusicVolume {
+    VOLUME_MODE.lock().map(|m| *m).unwrap_or_default()
+}
+
+/// Where the mute button sends a slider that has no mute of its own: to 0,
+/// and back to where it was.
+fn muted_level(level: f32, before: &mut Option<f32>) -> f32 {
+    if level > 0.0 {
+        *before = Some(level);
+        0.0
+    } else {
+        before.take().unwrap_or(UNMUTED)
+    }
+}
+
 /// The note shown in place of lyrics once a lookup found none.
 fn lyric_note(on: bool, lines: Option<&Vec<LyricLine>>) -> Option<&'static str> {
     (on && lines.is_some_and(|l| l.is_empty())).then_some(NO_LYRICS)
@@ -324,7 +357,7 @@ fn folded(s: &str) -> String {
 /// AppUserModelID names it ("Spotify.exe", "Chrome", "Яндекс.Музыка",
 /// "SpotifyAB.SpotifyMusic_...!Spotify"), while a row's key is its exe path
 /// and its name the file description. None when nothing matches.
-fn player_row<'a>(apps: &'a [AppVolume], app_id: &str) -> Option<&'a AppVolume> {
+pub fn player_row<'a>(apps: &'a [AppVolume], app_id: &str) -> Option<&'a AppVolume> {
     let lower = app_id.trim().to_lowercase();
     if lower.is_empty() {
         return None;
@@ -390,14 +423,24 @@ pub struct MusicPanel {
     pressed: Option<(MusicAction, u64)>,
     /// The position last shown, for the track it belongs to.
     shown_pos: Option<(TrackKey, u64)>,
-    /// The volume row's level and mute, always the player's own audio
-    /// session (`volume_key` is its exe path). None until that session is
-    /// found; the system master volume is never shown or moved here.
+    /// The volume row's level and mute: of what `volume_mode` says. None
+    /// until that is found. In the mixer, `volume_key` is the player's exe path.
     audio: Option<Audio>,
     volume: Option<(f32, bool)>,
     volume_key: Option<String>,
-    /// The media session's app id the volume binding was found for.
+    /// The player and the setting the volume row was read for.
     volume_app: String,
+    volume_mode: MusicVolume,
+    /// The player's own slider, while the tab is open and the setting asks for it.
+    slider: Option<PlayerSlider>,
+    /// The player has no slider we can reach.
+    no_slider: bool,
+    /// The level of the player's own slider before it was muted here.
+    before_mute: Option<f32>,
+    /// When the volume was last changed here (ms).
+    volume_set_ms: Option<u64>,
+    tx: EventSender,
+    open: bool,
     /// When the player's volume was last read (ms).
     volume_checked_ms: u64,
     /// For while nothing plays.
@@ -409,7 +452,7 @@ pub struct MusicPanel {
 impl MusicPanel {
     pub fn new(tx: EventSender) -> Self {
         MusicPanel {
-            svc: MusicService::start(tx),
+            svc: MusicService::start(tx.clone()),
             snap: None,
             art_src: None,
             art: None,
@@ -424,6 +467,13 @@ impl MusicPanel {
             volume: None,
             volume_key: None,
             volume_app: String::new(),
+            volume_mode: volume_mode(),
+            slider: None,
+            no_slider: false,
+            before_mute: None,
+            volume_set_ms: None,
+            tx,
+            open: false,
             volume_checked_ms: 0,
             last: None,
             places: Vec::new(),
@@ -431,48 +481,120 @@ impl MusicPanel {
         }
     }
 
-    /// Re-reads the player's own audio session level and mute (never the
-    /// system master). Once bound to a program, later reads use only its
-    /// sessions, which is cheap enough to do while the tab is open.
+    /// Re-reads the level the volume row shows: the PC's, the player's in
+    /// Windows' mixer, or its own slider's (which answers later, with
+    /// `AppEvent::PlayerVolume`).
     fn refresh_volume(&mut self) {
         self.volume_checked_ms = now_ms();
-        self.audio = Audio::new().ok();
+        let mode = volume_mode();
         let app_id = self.snap.as_ref().map(|s| s.app_id.clone()).unwrap_or_default();
+        if mode != self.volume_mode || app_id != self.volume_app {
+            self.volume_mode = mode;
+            self.volume_app = app_id.clone();
+            self.volume = None;
+            self.volume_key = None;
+            self.no_slider = false;
+            self.before_mute = None;
+            self.volume_set_ms = None;
+        }
+        if mode != MusicVolume::Player {
+            self.slider = None;
+        }
+        if self.snap.is_none() {
+            self.volume = None;
+            return;
+        }
+        match mode {
+            MusicVolume::System => {
+                self.audio = Audio::new().ok();
+                self.volume = self.audio.as_ref().and_then(Audio::volume);
+            }
+            MusicVolume::Mixer => self.refresh_mixer(&app_id),
+            // Only while the tab is open: it costs the player a little too.
+            MusicVolume::Player if self.open => {
+                let tx = &self.tx;
+                self.slider.get_or_insert_with(|| PlayerSlider::start(tx.clone())).read(&app_id);
+            }
+            MusicVolume::Player => {}
+        }
+    }
+
+    /// The player's own audio session. Once bound to a program, later reads
+    /// use only its sessions, which is cheap enough to do while the tab is open.
+    fn refresh_mixer(&mut self, app_id: &str) {
+        self.audio = Audio::new().ok();
         let Some(audio) = self.audio.as_ref() else {
             self.volume = None;
             self.volume_key = None;
-            self.volume_app.clear();
             return;
         };
-        if self.snap.is_none() {
-            self.volume = None;
-            self.volume_key = None;
-            self.volume_app.clear();
+        if let Some(now) = self.volume_key.as_ref().and_then(|key| audio.app_level(key)) {
+            self.volume = Some(now);
             return;
         }
-        if self.volume_app == app_id
-            && let Some(key) = &self.volume_key
-            && let Some((level, muted)) = audio.app_level(key)
-        {
-            self.volume = Some((level, muted));
-            return;
-        }
-        // The player changed, or its session is not known yet: find its row
-        // by the media session's name.
+        // The player's session is not known yet: find its row by the media
+        // session's name.
         self.volume = None;
         self.volume_key = None;
-        self.volume_app.clear();
-        if let Some(r) = player_row(&audio.apps(), &app_id) {
+        if let Some(r) = player_row(&audio.apps(), app_id) {
             self.volume = Some((r.level, r.muted));
             self.volume_key = Some(r.key.clone());
-            self.volume_app = app_id;
+        }
+    }
+
+    /// Moves whatever the volume row stands for.
+    fn set_level(&mut self, f: f32) {
+        self.volume_checked_ms = now_ms();
+        let Some(shown) = self.volume else { return };
+        let done = match self.volume_mode {
+            MusicVolume::System => self.audio.as_ref().map(|a| a.set_volume(f)),
+            MusicVolume::Mixer => self.audio.as_ref().zip(self.volume_key.as_ref()).map(|(a, key)| a.set_app_volume(key, f)),
+            MusicVolume::Player => self.slider.as_ref().map(|s| {
+                s.set(&self.volume_app, f);
+                Ok(())
+            }),
+        };
+        let Some(done) = done else { return };
+        if let Err(e) = done {
+            log::debug(&format!("music volume: {e}"));
+        }
+        self.volume_set_ms = Some(now_ms());
+        // At 0 the PC is muted with it; a player's slider has no mute of its own.
+        let muted = match self.volume_mode {
+            MusicVolume::System | MusicVolume::Player => f <= 0.0,
+            MusicVolume::Mixer => shown.1 && f <= 0.0,
+        };
+        self.volume = Some((f, muted));
+    }
+
+    fn toggle_mute(&mut self) {
+        let Some((level, muted)) = self.volume else { return };
+        let on = !muted;
+        let done = match self.volume_mode {
+            MusicVolume::System => self.audio.as_ref().map(|a| a.set_speaker_mute(on)),
+            MusicVolume::Mixer => self.audio.as_ref().zip(self.volume_key.as_ref()).map(|(a, key)| a.set_app_mute(key, on)),
+            MusicVolume::Player => {
+                let to = muted_level(level, &mut self.before_mute);
+                return self.set_level(to);
+            }
+        };
+        match done {
+            Some(Ok(())) => self.volume = Some((level, on)),
+            Some(Err(e)) => log::debug(&format!("music mute: {e}")),
+            None => {}
         }
     }
 
     /// The volume row under the play buttons: a mute button and a bar.
     fn draw_volume(&self, p: &mut Painter, r: RectF, accent: Rgba, hits: &mut Vec<HitRegion>) {
-        let Some((level, muted)) = self.volume else { return };
         let theme = p.theme.clone();
+        let Some((level, muted)) = self.volume else {
+            if self.no_slider {
+                let st = TextStyle { size: 11.0, color: theme.subtext, align: Align::Center, ..TextStyle::default() };
+                p.text(tr(NO_SLIDER), RectF { y: r.y + r.h - 20.0, h: 20.0, ..r }, &st);
+            }
+            return;
+        };
         let y = r.y + r.h - 10.0;
         let icon = RectF { x: r.x + 4.0, y: y - 10.0, w: 20.0, h: 20.0 };
         p.icon(crate::controls::panel::volume_glyph(level, muted), icon, 12.0, theme.subtext);
@@ -482,6 +604,12 @@ impl MusicPanel {
         p.slider(bar, level, if muted { theme.subtext } else { accent });
         // A taller grab area than the bar; x and width must match the bar.
         hits.push(HitRegion { rect: RectF { y: bar.y - 5.0, h: bar.h + 10.0, ..bar }, action: Action::VolumeBar, drag: true });
+    }
+
+    /// The level was changed here a moment ago: what is read now may be from
+    /// before that.
+    fn just_set(&self) -> bool {
+        self.volume_set_ms.is_some_and(|at| now_ms().saturating_sub(at) < VOLUME_SETTLE_MS)
     }
 
     fn lines_for(&self, key: &TrackKey) -> Option<&Vec<LyricLine>> {
@@ -598,13 +726,17 @@ impl Panel for MusicPanel {
         if self.snap.is_none() {
             self.places = empty::places(ctx.dev, &ctx.cfg.music.player, ctx.cfg.taskbar.pinned.as_deref().unwrap_or_default(), ctx.cfg.music.icons_only);
         }
-        // Read the player's volume now, including changes made in the player
+        self.open = true;
+        // Read the volume now, including changes made in the player
         // while the island was closed.
         self.refresh_volume();
     }
 
     fn on_close(&mut self, _ctx: &mut Ctx) {
         self.drag = None;
+        self.open = false;
+        // Its thread ends with it.
+        self.slider = None;
     }
 
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
@@ -685,29 +817,11 @@ impl Panel for MusicPanel {
                 true
             }
             Action::SetVolume(f) => {
-                let f = f.clamp(0.0, 1.0);
-                self.volume_checked_ms = now_ms();
-                if let (Some(a), Some(key)) = (&self.audio, &self.volume_key) {
-                    if let Err(e) = a.set_app_volume(key, f) {
-                        log::debug(&format!("music volume: {e}"));
-                    }
-                    if let Some(v) = &mut self.volume {
-                        v.0 = f;
-                        if f > 0.0 {
-                            v.1 = false;
-                        }
-                    }
-                }
+                self.set_level(f.clamp(0.0, 1.0));
                 true
             }
             Action::ToggleMute => {
-                if let (Some(a), Some(key), Some(v)) = (&self.audio, &self.volume_key, &mut self.volume) {
-                    let m = !v.1;
-                    match a.set_app_mute(key, m) {
-                        Ok(()) => v.1 = m,
-                        Err(e) => log::debug(&format!("music mute: {e}")),
-                    }
-                }
+                self.toggle_mute();
                 true
             }
             _ => false,
@@ -727,9 +841,22 @@ impl Panel for MusicPanel {
                 self.refresh_volume();
                 true
             }
-            // The system master volume is not this row's: it belongs to the
-            // player's own session and is refreshed from that.
-            AppEvent::Volume { .. } => false,
+            // The PC's volume is this row's only when Settings says so.
+            AppEvent::Volume { level, muted } => {
+                let ours = self.open && self.snap.is_some() && self.volume_mode == MusicVolume::System && !self.just_set();
+                if ours {
+                    self.volume = Some((*level, *muted));
+                }
+                ours
+            }
+            AppEvent::PlayerVolume { app_id, level } => {
+                let ours = self.open && self.volume_mode == MusicVolume::Player && *app_id == self.volume_app && !self.just_set();
+                if ours {
+                    self.volume = level.map(|l| (l, l <= 0.0));
+                    self.no_slider = level.is_none();
+                }
+                ours
+            }
             AppEvent::Lyrics { key, lines } => {
                 if self.lyrics_pending.as_ref() == Some(key) {
                     self.lyrics_pending = None;
@@ -864,6 +991,14 @@ mod tests {
         assert_eq!(key("Яндекс.Музыка"), Some(r"c:\users\me\appdata\local\programs\yandexmusic\Яндекс Музыка.exe"));
         assert_eq!(key("Яндекс Музыка.exe"), Some(r"c:\users\me\appdata\local\programs\yandexmusic\Яндекс Музыка.exe"));
         assert_eq!(key("Yandex.Music"), Some(r"c:\users\me\appdata\local\programs\yandexmusic\Яндекс Музыка.exe"));
+    }
+
+    #[test]
+    fn muting_a_players_own_slider_remembers_where_it_was() {
+        let mut before = None;
+        assert_eq!(muted_level(0.62, &mut before), 0.0);
+        assert_eq!(muted_level(0.0, &mut before), 0.62);
+        assert_eq!(muted_level(0.0, &mut before), UNMUTED, "was at 0 already");
     }
 
     fn playing() -> MusicPanel {

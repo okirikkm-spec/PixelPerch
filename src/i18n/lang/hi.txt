@@ -737,3 +737,9 @@ Smooth tab switching	सहज टैब स्विचिंग
 Tabs fade and slide into each other instead of switching at once	टैब तुरंत बदलने के बजाय एक-दूसरे में फेड और स्लाइड होते हैं
 Tab switch time	टैब बदलने का समय
 How long the change from one tab to another takes	एक टैब से दूसरे टैब में बदलने में कितना समय लगता है
+Volume in the Music tab	संगीत टैब में वॉल्यूम
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	इसका स्लाइडर क्या बदलता है। प्लेयर के अंदर: उसका अपना स्लाइडर, जैसे Spotify का, जब तक उसकी विंडो खुली है
+Whole PC	पूरा PC
+Player in Windows' mixer	Windows मिक्सर में प्लेयर
+Inside the player	प्लेयर के अंदर
+No volume slider found	वॉल्यूम स्लाइडर नहीं मिला

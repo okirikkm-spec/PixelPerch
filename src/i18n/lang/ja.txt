@@ -737,3 +737,9 @@ Smooth tab switching	タブ切り替えを滑らかに
 Tabs fade and slide into each other instead of switching at once	タブを即座に切り替える代わりに、フェードとスライドで移行します
 Tab switch time	タブ切り替えの時間
 How long the change from one tab to another takes	あるタブから別のタブへ切り替わるのにかかる時間
+Volume in the Music tab	音楽タブの音量
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	スライダーで変わるもの。プレーヤー内: Spotify などプレーヤー自身のスライダー (ウィンドウが開いている間)
+Whole PC	PC 全体
+Player in Windows' mixer	Windows ミキサーのプレーヤー
+Inside the player	プレーヤー内
+No volume slider found	音量スライダーがありません

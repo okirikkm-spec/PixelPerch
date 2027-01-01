@@ -737,3 +737,9 @@ Smooth tab switching	Chuyển tab mượt mà
 Tabs fade and slide into each other instead of switching at once	Các tab mờ dần và trượt vào nhau thay vì chuyển ngay lập tức
 Tab switch time	Thời gian chuyển tab
 How long the change from one tab to another takes	Thời gian chuyển từ tab này sang tab khác
+Volume in the Music tab	Âm lượng trong thẻ Nhạc
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	Thanh trượt thay đổi gì. Trong trình phát: thanh trượt của chính nó, như của Spotify, khi cửa sổ đang mở
+Whole PC	Toàn bộ PC
+Player in Windows' mixer	Trình phát trong bộ trộn Windows
+Inside the player	Trong trình phát
+No volume slider found	Không thấy thanh âm lượng

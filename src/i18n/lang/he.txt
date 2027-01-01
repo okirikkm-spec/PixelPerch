@@ -738,3 +738,9 @@ Smooth tab switching	מעבר לשוניות חלק
 Tabs fade and slide into each other instead of switching at once	הלשוניות עוברות זו לזו בדהייה והחלקה במקום להחליף בבת אחת
 Tab switch time	זמן מעבר בין לשוניות
 How long the change from one tab to another takes	כמה זמן נמשך המעבר מלשונית אחת לאחרת
+Volume in the Music tab	עוצמת הקול בכרטיסיית המוזיקה
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	מה המחוון משנה. בתוך הנגן: המחוון שלו, כמו ב-Spotify, כל עוד החלון שלו פתוח
+Whole PC	כל המחשב
+Player in Windows' mixer	הנגן במיקסר של Windows
+Inside the player	בתוך הנגן
+No volume slider found	לא נמצא מחוון עוצמה

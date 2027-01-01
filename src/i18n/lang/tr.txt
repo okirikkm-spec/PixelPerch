@@ -737,3 +737,9 @@ Smooth tab switching	Yumuşak sekme geçişi
 Tabs fade and slide into each other instead of switching at once	Sekmeler anında değişmek yerine birbirine karışıp kayarak geçer
 Tab switch time	Sekme geçiş süresi
 How long the change from one tab to another takes	Bir sekmeden diğerine geçişin ne kadar sürdüğü
+Volume in the Music tab	Müzik sekmesindeki ses düzeyi
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	Kaydırıcının neyi değiştirdiği. Oynatıcının içinde: penceresi açıkken Spotify'daki gibi kendi kaydırıcısı
+Whole PC	Tüm bilgisayar
+Player in Windows' mixer	Windows karıştırıcısındaki oynatıcı
+Inside the player	Oynatıcının içinde
+No volume slider found	Ses kaydırıcısı bulunamadı

@@ -737,3 +737,9 @@ Smooth tab switching	Sanftes Wechseln der Tabs
 Tabs fade and slide into each other instead of switching at once	Tabs blenden sanft über und gleiten ineinander, statt sofort umzuschalten
 Tab switch time	Zeit für den Tab-Wechsel
 How long the change from one tab to another takes	Wie lange der Wechsel von einem Tab zum anderen dauert
+Volume in the Music tab	Lautstärke im Musik-Tab
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	Was der Regler dort ändert. Im Player: dessen eigener Regler, etwa der von Spotify, solange sein Fenster offen ist
+Whole PC	Ganzer PC
+Player in Windows' mixer	Player im Windows-Mixer
+Inside the player	Im Player selbst
+No volume slider found	Kein Lautstärkeregler gefunden

@@ -737,3 +737,9 @@ Smooth tab switching	Changement d'onglet fluide
 Tabs fade and slide into each other instead of switching at once	Les onglets se fondent et glissent l'un dans l'autre au lieu de changer instantanément
 Tab switch time	Durée du changement d'onglet
 How long the change from one tab to another takes	Combien de temps prend le passage d'un onglet à l'autre
+Volume in the Music tab	Volume dans l'onglet Musique
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	Ce que règle son curseur. Dans le lecteur : son propre curseur, comme celui de Spotify, tant que sa fenêtre est ouverte
+Whole PC	Tout le PC
+Player in Windows' mixer	Lecteur dans le mélangeur Windows
+Inside the player	Dans le lecteur
+No volume slider found	Aucun curseur de volume

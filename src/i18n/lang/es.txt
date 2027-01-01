@@ -737,3 +737,9 @@ Smooth tab switching	Cambio de pestañas suave
 Tabs fade and slide into each other instead of switching at once	Las pestañas se funden y deslizan entre sí en lugar de cambiar de golpe
 Tab switch time	Duración del cambio de pestaña
 How long the change from one tab to another takes	Cuánto tarda el cambio de una pestaña a otra
+Volume in the Music tab	Volumen en la pestaña Música
+What its slider changes. Inside the player: its own slider, such as Spotify's, while its window is open	Qué cambia su control. Dentro del reproductor: su propio control, como el de Spotify, mientras su ventana esté abierta
+Whole PC	Todo el PC
+Player in Windows' mixer	Reproductor en el mezclador de Windows
+Inside the player	Dentro del reproductor
+No volume slider found	Sin control de volumen
