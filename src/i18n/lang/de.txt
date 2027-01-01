@@ -177,6 +177,8 @@ Hide in fullscreen	Im Vollbild ausblenden
 Hide the dock	Dock ausblenden
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	Blendet die Windows-Taskleiste aus, solange aktiv. Rechtsklick auf das Dock für „Windows-Taskleiste anzeigen“.
 Hold it down and drag	Gedrückt halten und ziehen
+Hover speed	Tempo der Hervorhebung
+How fast the highlight follows the pointer	Wie schnell die Hervorhebung dem Mauszeiger folgt
 How fast the dock moves	Wie schnell sich das Dock bewegt
 How large the app icons are	Größe der App-Symbole
 How long the pointer rests before it opens	Verweildauer des Zeigers vor dem Öffnen
@@ -184,6 +186,8 @@ How long volume, caps lock… popups stay	Anzeigedauer der Popups (Lautstärke, 
 How quickly the island opens and closes	Wie schnell die Insel öffnet und schließt
 How thick the dock is	Dicke des Docks
 How thick the line is over maximised windows	Dicke der Linie über maximierten Fenstern
+App button size	Schaltflächengröße
+Button width and highlight size	Breite der Schaltfläche und Größe der Hervorhebung
 Icon size	Symbolgröße
 Icon zoom	Symbolzoom
 Icons grow under the pointer	Symbole vergrößern sich unter dem Zeiger
@@ -718,3 +722,7 @@ Frequent	Häufig
 Pinned	Angeheftet
 Tray icons	Tray-Symbole
 Hidden	Ausgeblendet
+Smooth tab switching	Sanftes Wechseln der Tabs
+Tabs fade and slide into each other instead of switching at once	Tabs blenden sanft über und gleiten ineinander, statt sofort umzuschalten
+Tab switch time	Zeit für den Tab-Wechsel
+How long the change from one tab to another takes	Wie lange der Wechsel von einem Tab zum anderen dauert

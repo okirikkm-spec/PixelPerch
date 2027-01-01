@@ -181,6 +181,25 @@ fn parked_at(left: i32, top: i32) -> bool {
     left <= PARKED_AT && top <= PARKED_AT
 }
 
+/// Steam's helper also hosts chat and game-related windows.
+pub(super) fn steam_main(title: &str, exe: &str) -> bool {
+    title.eq_ignore_ascii_case("Steam") && steam_client(exe)
+}
+
+pub(super) fn steam_client(exe: &str) -> bool {
+    let name = exe.rsplit(['\\', '/']).next().unwrap_or_default();
+    name.eq_ignore_ascii_case("steamwebhelper.exe") || name.eq_ignore_ascii_case("steam.exe")
+}
+
+pub(super) fn open_steam() -> bool {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::PCWSTR;
+    unsafe {
+        ShellExecuteW(None, w!("open"), w!("steam://open/main"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL).0 as usize > 32
+    }
+}
+
 /// Brings a window forward, restoring it if minimised or left off-screen. The dock just took
 /// the user's click, so Windows lets us set the foreground.
 pub fn activate(h: isize) {
@@ -190,6 +209,11 @@ pub fn activate(h: isize) {
         if IsIconic(hwnd).as_bool() || parked {
             let maximised = parked && IsZoomed(hwnd).as_bool();
             let _ = ShowWindow(hwnd, SW_RESTORE);
+            // An elevated Steam window can reject SW_RESTORE. Ask the client
+            // itself to show its main window, without elevating the dock.
+            if IsIconic(hwnd).as_bool() && steam_main(&title_of(hwnd), &process_of(hwnd).1) && open_steam() {
+                return;
+            }
             if maximised {
                 let _ = ShowWindow(hwnd, SW_MAXIMIZE);
             }
@@ -364,6 +388,17 @@ pub fn stop(hwnd: HWND) {
 mod tests {
     use super::*;
     use crate::taskbar::tasks::TaskList;
+
+    #[test]
+    fn only_steam_main_uses_the_client_restore_command() {
+        let helper = r"C:\Steam\bin\cef\steamwebhelper.exe";
+        assert!(steam_main("Steam", helper));
+        assert!(steam_main("Steam", "STEAM.EXE"));
+        assert!(!steam_main("Dota 2", helper));
+        assert!(!steam_main("Friends", helper));
+        assert!(!steam_main("Steam", "notsteam.exe"));
+        assert!(!steam_main("Steam", ""));
+    }
 
     #[test]
     fn only_a_window_where_minimised_ones_go_is_parked() {

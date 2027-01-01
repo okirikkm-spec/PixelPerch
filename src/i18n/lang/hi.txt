@@ -177,6 +177,8 @@ Hide in fullscreen	फ़ुल स्क्रीन में छिपाए�
 Hide the dock	डॉक छिपाएँ
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	चालू होने पर Windows का टास्कबार छिपाता है। Windows टास्कबार दिखाएँ के लिए डॉक पर राइट-क्लिक करें।
 Hold it down and drag	दबाए रखें और खींचें
+Hover speed	हाइलाइट की गति
+How fast the highlight follows the pointer	हाइलाइट कितनी तेज़ी से पॉइंटर का अनुसरण करे
 How fast the dock moves	डॉक कितनी तेज़ी से चलता है
 How large the app icons are	ऐप आइकन कितने बड़े हों
 How long the pointer rests before it opens	खुलने से पहले पॉइंटर कितनी देर रुके
@@ -184,6 +186,8 @@ How long volume, caps lock… popups stay	वॉल्यूम, Caps Lock… �
 How quickly the island opens and closes	आइलैंड कितनी जल्दी खुलता और बंद होता है
 How thick the dock is	डॉक कितना मोटा हो
 How thick the line is over maximised windows	अधिकतम विंडो पर लाइन कितनी मोटी हो
+App button size	ऐप बटन का आकार
+Button width and highlight size	बटन की चौड़ाई और हाइलाइट का आकार
 Icon size	आइकन का आकार
 Icon zoom	आइकन ज़ूम
 Icons grow under the pointer	पॉइंटर के नीचे आइकन बड़े होते हैं
@@ -718,3 +722,7 @@ Frequent	बार-बार
 Pinned	पिन किए गए
 Tray icons	ट्रे आइकन
 Hidden	छिपा हुआ
+Smooth tab switching	सहज टैब स्विचिंग
+Tabs fade and slide into each other instead of switching at once	टैब तुरंत बदलने के बजाय एक-दूसरे में फेड और स्लाइड होते हैं
+Tab switch time	टैब बदलने का समय
+How long the change from one tab to another takes	एक टैब से दूसरे टैब में बदलने में कितना समय लगता है

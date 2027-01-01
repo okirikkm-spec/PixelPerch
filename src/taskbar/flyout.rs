@@ -200,6 +200,20 @@ pub fn menu_hit(rows: &[RectF], x: f32, y: f32) -> Option<usize> {
     rows.iter().position(|r| r.contains(x, y))
 }
 
+/// Keep the outer edge attached to the chevron even when the dock moves.
+fn tray_position(anchor: RectI, w: i32, h: i32, screen: RectI, gap: i32, side: Side) -> (RectI, (f32, f32)) {
+    let r = geometry::flyout_rect(anchor, w, h, screen, gap, side);
+    if side.is_vertical() {
+        return (r, pop_origin(r, anchor));
+    }
+    let rightward = anchor.left + w <= screen.right;
+    let start = if rightward { anchor.left } else { anchor.right };
+    let left = if rightward { start } else { start - w }.min(screen.right - w).max(screen.left);
+    let rect = RectI { left, right: left + w, ..r };
+    let origin = ((start - left).clamp(0, w) as f32, if side == Side::Bottom { h as f32 } else { 0.0 });
+    (rect, origin)
+}
+
 /// Where a flyout grows from (px, from its corner): the middle of the
 /// button that opened it, brought onto the flyout's nearest edge.
 pub fn pop_origin(flyout: RectI, anchor: RectI) -> (f32, f32) {
@@ -287,12 +301,16 @@ impl Flyout {
         let s = mon.scale;
         let (w, h) = ((size_dip.0 * s).round() as i32, (size_dip.1 * s).round() as i32);
         let gap = (GAP * s).round() as i32;
-        let r = if matches!(kind, FlyoutKind::Menu(MenuOf::Task(_))) {
-            geometry::beside(anchor, w, h, mon.rect, gap, side)
+        let (r, (ox, oy)) = if kind == FlyoutKind::TrayOverflow {
+            tray_position(anchor, w, h, mon.rect, gap, side)
         } else {
-            geometry::flyout_rect(anchor, w, h, mon.rect, gap, side)
+            let r = if matches!(kind, FlyoutKind::Menu(MenuOf::Task(_))) {
+                geometry::beside(anchor, w, h, mon.rect, gap, side)
+            } else {
+                geometry::flyout_rect(anchor, w, h, mon.rect, gap, side)
+            };
+            (r, pop_origin(r, anchor))
         };
-        let (ox, oy) = pop_origin(r, anchor);
         let hwnd = unsafe {
             CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOREDIRECTIONBITMAP,
@@ -392,6 +410,28 @@ impl Drop for Flyout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_opens_rightwards_from_the_chevron_even_when_the_button_moves() {
+        let screen = RectI { left: 0, top: 0, right: 1720, bottom: 1080 };
+        for x in [810, 1050, 1440] {
+            let button = RectI { left: x, right: x + 24, top: 1036, bottom: 1080 };
+            let (r, origin) = tray_position(button, 192, 120, screen, 8, Side::Bottom);
+            assert_eq!(r, RectI { left: x, right: x + 192, top: 908, bottom: 1028 });
+            assert_eq!(origin, (0.0, 120.0));
+        }
+    }
+
+    #[test]
+    fn tray_respects_negative_monitor_coordinates_and_makes_room_for_scaled_icons() {
+        let screen = RectI { left: -1280, top: 0, right: 0, bottom: 1024 };
+        let button = RectI { left: -300, right: -274, top: 960, bottom: 1024 };
+        let (r, origin) = tray_position(button, 384, 240, screen, 16, Side::Bottom);
+        assert_eq!((r.left, r.right), (-658, -274));
+        assert_eq!(origin, (384.0, 240.0));
+        let (r, origin) = tray_position(button, 192, 120, screen, 8, Side::Bottom);
+        assert_eq!((r.left, r.right, origin.0), (-300, -108, 0.0));
+    }
 
     #[test]
     fn flyout_reopens_only_after_a_real_close() {

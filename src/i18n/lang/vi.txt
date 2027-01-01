@@ -178,6 +178,8 @@ Hide in fullscreen	Ẩn khi toàn màn hình
 Hide the dock	Ẩn dock
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	Ẩn thanh tác vụ của Windows khi bật. Nhấp chuột phải vào dock để chọn Hiện thanh tác vụ Windows.
 Hold it down and drag	Giữ và kéo
+Hover speed	Tốc độ tô sáng
+How fast the highlight follows the pointer	Tốc độ vùng sáng di chuyển theo con trỏ
 How fast the dock moves	Tốc độ di chuyển của dock
 How large the app icons are	Kích thước biểu tượng ứng dụng
 How long the pointer rests before it opens	Thời gian con trỏ dừng trước khi mở
@@ -185,6 +187,8 @@ How long volume, caps lock… popups stay	Thời gian hiện các popup âm lư�
 How quickly the island opens and closes	Tốc độ island mở và đóng
 How thick the dock is	Độ dày của dock
 How thick the line is over maximised windows	Độ dày của đường kẻ trên các cửa sổ phóng to
+App button size	Cỡ nút ứng dụng
+Button width and highlight size	Chiều rộng nút và kích thước vùng sáng
 Icon size	Kích thước biểu tượng
 Icon zoom	Phóng to biểu tượng
 Icons grow under the pointer	Biểu tượng phóng to dưới con trỏ
@@ -718,3 +722,7 @@ Frequent	Thường dùng
 Pinned	Đã ghim
 Tray icons	Biểu tượng khay hệ thống
 Hidden	Ẩn
+Smooth tab switching	Chuyển tab mượt mà
+Tabs fade and slide into each other instead of switching at once	Các tab mờ dần và trượt vào nhau thay vì chuyển ngay lập tức
+Tab switch time	Thời gian chuyển tab
+How long the change from one tab to another takes	Thời gian chuyển từ tab này sang tab khác

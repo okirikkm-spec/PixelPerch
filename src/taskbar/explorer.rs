@@ -213,12 +213,15 @@ impl Drop for Keeper {
 }
 
 unsafe extern "system" fn on_show(_hook: HWINEVENTHOOK, _event: u32, hwnd: HWND, object: i32, child: i32, _thread: u32, _time: u32) {
-    if object == OBJID_WINDOW.0 && child == 0 && is_tray_class(&winwatch::class_of(hwnd)) {
+    if object != OBJID_WINDOW.0 || child != 0 { return; }
+    if is_tray_class(&winwatch::class_of(hwnd)) {
         // Not `ShowWindowAsync`: a hide still on its way could overtake
         // `restore`.
         unsafe {
             let _ = ShowWindow(hwnd, SW_HIDE);
         }
+    } else {
+        super::task_view::shown(hwnd);
     }
 }
 

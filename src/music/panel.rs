@@ -67,6 +67,8 @@ const LYRIC_H: f32 = 44.0;
 const CONTROLS_CY: f32 = 34.0;
 const NO_LYRICS: &str = k!("No lyrics for this track");
 
+/// How often an open Music tab re-reads the player's own volume (ms).
+const VOLUME_REFRESH_MS: u64 = 1000;
 /// The note shown in place of lyrics once a lookup found none.
 fn lyric_note(on: bool, lines: Option<&Vec<LyricLine>>) -> Option<&'static str> {
     (on && lines.is_some_and(|l| l.is_empty())).then_some(NO_LYRICS)
@@ -312,19 +314,59 @@ pub fn app_name(app_id: &str) -> String {
     }
 }
 
-/// The audio row of the player behind a media session, matched by program
-/// name: the session's AppUserModelID names it ("Spotify.exe", "Chrome",
-/// "SpotifyAB.SpotifyMusic_...!Spotify"), while a row's key is its exe path.
-/// None when nothing matches, and the caller keeps the master volume.
+/// Lowercase letters and digits of any script; everything else dropped, so
+/// "Яндекс.Музыка", "Яндекс Музыка" and "Yandex-Music" fold alike.
+fn folded(s: &str) -> String {
+    s.chars().flat_map(char::to_lowercase).filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// The audio row of the player behind a media session. The session's
+/// AppUserModelID names it ("Spotify.exe", "Chrome", "Яндекс.Музыка",
+/// "SpotifyAB.SpotifyMusic_...!Spotify"), while a row's key is its exe path
+/// and its name the file description. None when nothing matches.
 fn player_row<'a>(apps: &'a [AppVolume], app_id: &str) -> Option<&'a AppVolume> {
-    let id = app_id.to_ascii_lowercase();
+    let lower = app_id.trim().to_lowercase();
+    if lower.is_empty() {
+        return None;
+    }
     // Firefox publishes a hash of its install path instead of its name.
-    let id = if id == "308046b0af4a39cb" { "firefox".to_string() } else { id };
-    let tokens: Vec<&str> = id.split(|c: char| !c.is_ascii_alphanumeric()).filter(|t| !t.is_empty()).collect();
+    let lower = if lower == "308046b0af4a39cb" { "firefox".to_string() } else { lower };
+    // Names to try, most specific first: the whole id (and the same without
+    // ".exe"), the part after "!" of a UWP AUMID, then its words.
+    let mut names: Vec<String> = Vec::new();
+    let add = |s: &str, names: &mut Vec<String>| {
+        let f = folded(s);
+        if f.len() >= 3 && !names.contains(&f) {
+            names.push(f.clone());
+        }
+        if let Some(stem) = f.strip_suffix("exe")
+            && stem.len() >= 3
+            && !names.iter().any(|n| n == stem)
+        {
+            names.push(stem.to_string());
+        }
+    };
+    add(&lower, &mut names);
+    if let Some((_, tail)) = lower.rsplit_once('!') {
+        add(tail, &mut names);
+    }
+    for part in lower.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()) {
+        add(part, &mut names);
+    }
     apps.iter().find(|a| {
-        let exe = a.key.rsplit(['\\', '/']).next().unwrap_or(&a.key).to_ascii_lowercase();
-        let stem = exe.strip_suffix(".exe").unwrap_or(&exe);
-        !stem.is_empty() && tokens.iter().any(|t| *t == stem || (stem.len() >= 4 && t.starts_with(stem)))
+        let file = a.key.rsplit(['\\', '/']).next().unwrap_or(&a.key);
+        let stem = file.strip_suffix(".exe").or_else(|| file.strip_suffix(".EXE")).unwrap_or(file);
+        // The exe name, the shown program name and the folder it lives in
+        // ("...\YandexMusic\Яндекс Музыка.exe").
+        let folder = a.key.rsplit(['\\', '/']).nth(1).unwrap_or("");
+        let targets: Vec<String> = [folded(stem), folded(&a.name), folded(folder)].into_iter().filter(|t| !t.is_empty()).collect();
+        names.iter().any(|n| {
+            targets.iter().any(|t| {
+                n == t
+                    || (n.len() >= 4 && t.len() >= 4 && (n.starts_with(t.as_str()) || t.starts_with(n.as_str())))
+                    || (n.len() >= 5 && t.contains(n.as_str()))
+            })
+        })
     })
 }
 
@@ -348,12 +390,16 @@ pub struct MusicPanel {
     pressed: Option<(MusicAction, u64)>,
     /// The position last shown, for the track it belongs to.
     shown_pos: Option<(TrackKey, u64)>,
-    /// The volume row's level and mute: the player's own when its audio
-    /// session is found (`volume_key` is then its exe path), else the
-    /// speakers' master volume.
+    /// The volume row's level and mute, always the player's own audio
+    /// session (`volume_key` is its exe path). None until that session is
+    /// found; the system master volume is never shown or moved here.
     audio: Option<Audio>,
     volume: Option<(f32, bool)>,
     volume_key: Option<String>,
+    /// The media session's app id the volume binding was found for.
+    volume_app: String,
+    /// When the player's volume was last read (ms).
+    volume_checked_ms: u64,
     /// For while nothing plays.
     last: Option<empty::Last>,
     places: Vec<empty::Place>,
@@ -377,26 +423,49 @@ impl MusicPanel {
             audio: None,
             volume: None,
             volume_key: None,
+            volume_app: String::new(),
+            volume_checked_ms: 0,
             last: None,
             places: Vec::new(),
             brands: Brands::default(),
         }
     }
 
-    /// Re-reads the default speaker (it may have changed) and the volume
-    /// row: the followed player's own level when its session is found, so
-    /// the slider moves that player and not everything; else the master.
+    /// Re-reads the player's own audio session level and mute (never the
+    /// system master). Once bound to a program, later reads use only its
+    /// sessions, which is cheap enough to do while the tab is open.
     fn refresh_volume(&mut self) {
+        self.volume_checked_ms = now_ms();
         self.audio = Audio::new().ok();
-        self.volume_key = None;
-        self.volume = self.audio.as_ref().and_then(Audio::volume);
-        let row = match (&self.audio, &self.snap) {
-            (Some(audio), Some(snap)) => player_row(&audio.apps(), &snap.app_id).map(|r| (r.level, r.muted, r.key.clone())),
-            _ => None,
+        let app_id = self.snap.as_ref().map(|s| s.app_id.clone()).unwrap_or_default();
+        let Some(audio) = self.audio.as_ref() else {
+            self.volume = None;
+            self.volume_key = None;
+            self.volume_app.clear();
+            return;
         };
-        if let Some((level, muted, key)) = row {
+        if self.snap.is_none() {
+            self.volume = None;
+            self.volume_key = None;
+            self.volume_app.clear();
+            return;
+        }
+        if self.volume_app == app_id
+            && let Some(key) = &self.volume_key
+            && let Some((level, muted)) = audio.app_level(key)
+        {
             self.volume = Some((level, muted));
-            self.volume_key = Some(key);
+            return;
+        }
+        // The player changed, or its session is not known yet: find its row
+        // by the media session's name.
+        self.volume = None;
+        self.volume_key = None;
+        self.volume_app.clear();
+        if let Some(r) = player_row(&audio.apps(), &app_id) {
+            self.volume = Some((r.level, r.muted));
+            self.volume_key = Some(r.key.clone());
+            self.volume_app = app_id;
         }
     }
 
@@ -529,6 +598,9 @@ impl Panel for MusicPanel {
         if self.snap.is_none() {
             self.places = empty::places(ctx.dev, &ctx.cfg.music.player, ctx.cfg.taskbar.pinned.as_deref().unwrap_or_default(), ctx.cfg.music.icons_only);
         }
+        // Read the player's volume now, including changes made in the player
+        // while the island was closed.
+        self.refresh_volume();
     }
 
     fn on_close(&mut self, _ctx: &mut Ctx) {
@@ -540,6 +612,9 @@ impl Panel for MusicPanel {
         let Some(s) = self.snap.clone() else { return empty::draw(p, area, self.last.as_ref(), &self.places, &mut self.brands, hits) };
         let accent = self.accent(theme.accent);
         let now = now_ms();
+        if now.saturating_sub(self.volume_checked_ms) >= VOLUME_REFRESH_MS {
+            self.refresh_volume();
+        }
         let key = (s.title.clone(), s.artist.clone());
         let last = self.shown_pos.as_ref().filter(|(k, _)| *k == key).map(|(_, p)| *p);
         let pos = steady_position(last, estimate_position(&s, now), s.playing);
@@ -611,31 +686,24 @@ impl Panel for MusicPanel {
             }
             Action::SetVolume(f) => {
                 let f = f.clamp(0.0, 1.0);
-                if let Some(a) = &self.audio {
-                    let done = match &self.volume_key {
-                        Some(key) => a.set_app_volume(key, f),
-                        None => a.set_volume(f),
-                    };
-                    if let Err(e) = done {
+                self.volume_checked_ms = now_ms();
+                if let (Some(a), Some(key)) = (&self.audio, &self.volume_key) {
+                    if let Err(e) = a.set_app_volume(key, f) {
                         log::debug(&format!("music volume: {e}"));
                     }
-                }
-                if let Some(v) = &mut self.volume {
-                    v.0 = f;
-                    if f > 0.0 {
-                        v.1 = false;
+                    if let Some(v) = &mut self.volume {
+                        v.0 = f;
+                        if f > 0.0 {
+                            v.1 = false;
+                        }
                     }
                 }
                 true
             }
             Action::ToggleMute => {
-                if let (Some(a), Some(v)) = (&self.audio, &mut self.volume) {
+                if let (Some(a), Some(key), Some(v)) = (&self.audio, &self.volume_key, &mut self.volume) {
                     let m = !v.1;
-                    let done = match &self.volume_key {
-                        Some(key) => a.set_app_mute(key, m),
-                        None => a.set_speaker_mute(m),
-                    };
-                    match done {
+                    match a.set_app_mute(key, m) {
                         Ok(()) => v.1 = m,
                         Err(e) => log::debug(&format!("music mute: {e}")),
                     }
@@ -659,16 +727,9 @@ impl Panel for MusicPanel {
                 self.refresh_volume();
                 true
             }
-            AppEvent::Volume { level, muted } => {
-                // The master volume moved; the row shows the player's own
-                // level when it has one, and that did not change.
-                if self.volume_key.is_some() {
-                    false
-                } else {
-                    self.volume = Some((*level, *muted));
-                    self.snap.is_some()
-                }
-            }
+            // The system master volume is not this row's: it belongs to the
+            // player's own session and is refreshed from that.
+            AppEvent::Volume { .. } => false,
             AppEvent::Lyrics { key, lines } => {
                 if self.lyrics_pending.as_ref() == Some(key) {
                     self.lyrics_pending = None;
@@ -684,9 +745,13 @@ impl Panel for MusicPanel {
     }
 
     fn tick_ms(&self) -> Option<u32> {
+        if self.snap.is_none() {
+            return None;
+        }
         let moving = self.snap.as_ref().is_some_and(|s| s.playing && s.duration_ms > 0);
         let age = self.pressed.map(|(_, at)| now_ms().saturating_sub(at));
-        frame_interval(moving, age)
+        // Paused, the row still re-reads the player's volume now and then.
+        frame_interval(moving, age).or(Some(VOLUME_REFRESH_MS as u32))
     }
 
     fn live(&self) -> Option<Live> {
@@ -780,7 +845,13 @@ mod tests {
     #[test]
     fn the_player_row_is_found_by_program_name() {
         let app = |key: &str| AppVolume { key: key.into(), name: String::new(), level: 0.5, muted: false };
-        let apps = vec![app(r"c:\apps\Spotify.exe"), app(r"c:\apps\chrome.exe"), app(r"c:\apps\msedge.exe"), app(r"c:\apps\firefox.exe")];
+        let apps = vec![
+            app(r"c:\apps\Spotify.exe"),
+            app(r"c:\apps\chrome.exe"),
+            app(r"c:\apps\msedge.exe"),
+            app(r"c:\apps\firefox.exe"),
+            app(r"c:\users\me\appdata\local\programs\yandexmusic\Яндекс Музыка.exe"),
+        ];
         let key = |id| player_row(&apps, id).map(|r| r.key.as_str());
         assert_eq!(key("Spotify.exe"), Some(r"c:\apps\Spotify.exe"));
         assert_eq!(key("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), Some(r"c:\apps\Spotify.exe"));
@@ -789,6 +860,10 @@ mod tests {
         assert_eq!(key("308046B0AF4A39CB"), Some(r"c:\apps\firefox.exe"));
         assert_eq!(key("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"), None);
         assert_eq!(key(""), None);
+        // Cyrillic exe names and ids that differ only in script or case.
+        assert_eq!(key("Яндекс.Музыка"), Some(r"c:\users\me\appdata\local\programs\yandexmusic\Яндекс Музыка.exe"));
+        assert_eq!(key("Яндекс Музыка.exe"), Some(r"c:\users\me\appdata\local\programs\yandexmusic\Яндекс Музыка.exe"));
+        assert_eq!(key("Yandex.Music"), Some(r"c:\users\me\appdata\local\programs\yandexmusic\Яндекс Музыка.exe"));
     }
 
     fn playing() -> MusicPanel {

@@ -185,6 +185,8 @@ Hide in fullscreen	Tam ekranda gizle
 Hide the dock	Dock'u gizle
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	Açıkken Windows görev çubuğunu gizler. Geri getirmek için dock’a sağ tıklayıp “Windows görev çubuğunu göster”i seçin.
 Hold it down and drag	Basılı tutup sürükleyin
+Hover speed	Vurgulama hızı
+How fast the highlight follows the pointer	Vurgunun işaretçiyi takip etme hızı
 How fast the dock moves	Dock'un ne kadar hızlı hareket ettiği
 How large the app icons are	Uygulama simgelerinin boyutu
 How long the pointer rests before it opens	Açılmadan önce işaretçinin ne kadar bekleyeceği
@@ -192,6 +194,8 @@ How long volume, caps lock… popups stay	Ses düzeyi, Caps Lock… açılır pe
 How quickly the island opens and closes	Adanın ne kadar hızlı açılıp kapandığı
 How thick the dock is	Dock'un kalınlığı
 How thick the line is over maximised windows	Ekranı kaplayan pencerelerin üstündeki çizginin kalınlığı
+App button size	Uygulama düğmesi boyutu
+Button width and highlight size	Düğme genişliği ve vurgu boyutu
 Icon size	Simge boyutu
 Icon zoom	Simge yakınlaştırma
 Icons grow under the pointer	Simgeler işaretçinin altında büyür
@@ -718,3 +722,7 @@ Frequent	Sık kullanılanlar
 Pinned	Sabitlenenler
 Tray icons	Tepsi simgeleri
 Hidden	Gizli
+Smooth tab switching	Yumuşak sekme geçişi
+Tabs fade and slide into each other instead of switching at once	Sekmeler anında değişmek yerine birbirine karışıp kayarak geçer
+Tab switch time	Sekme geçiş süresi
+How long the change from one tab to another takes	Bir sekmeden diğerine geçişin ne kadar sürdüğü

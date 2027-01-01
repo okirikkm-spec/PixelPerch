@@ -67,6 +67,12 @@ pub fn post_click(icon: &Icon, click: TrayClick, anchor: (i32, i32)) -> bool {
     for (wp, lp) in callback_messages(icon.version, click, icon.uid, anchor.0 as i16, anchor.1 as i16) {
         if let Err(e) = unsafe { PostMessageW(Some(hwnd), icon.callback, WPARAM(wp), LPARAM(lp)) } {
             if e.code() == E_ACCESSDENIED {
+                if matches!(click, TrayClick::Left | TrayClick::Double)
+                    && crate::taskmgr::sys::exe_path(pid).is_some_and(|exe| crate::taskbar::winwatch::steam_client(&exe))
+                    && crate::taskbar::winwatch::open_steam()
+                {
+                    return true;
+                }
                 log::debug("tray click blocked (admin app)");
             }
             break;

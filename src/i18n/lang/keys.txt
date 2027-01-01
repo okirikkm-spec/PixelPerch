@@ -25,6 +25,7 @@ Always
 Animation speed
 Anime
 App
+App button size
 Appearance
 Apps listed in the Task Manager tab
 Apps not kept
@@ -50,6 +51,7 @@ Brightness
 Brightness can't be changed on this screen
 Built-in screen
 Busy
+Button width and highlight size
 CPU
 Calendar
 Calm
@@ -193,8 +195,11 @@ Hide in fullscreen
 Hide the dock
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.
 Hold it down and drag
+Hover speed
 How fast the dock moves
+How fast the highlight follows the pointer
 How large the app icons are
+How long the change from one tab to another takes
 How long the pointer rests before it opens
 How long volume, caps lock… popups stay
 How quickly the island opens and closes
@@ -480,6 +485,7 @@ Shrink to a thin line so it never covers tabs
 Side
 Sign-in options
 Size
+Smooth tab switching
 Snow
 Solid when closed
 Some files are still in use: {}
@@ -504,7 +510,9 @@ Storage
 Sunset
 Support PixelPerch
 Synced lyrics
+Tab switch time
 Tabs
+Tabs fade and slide into each other instead of switching at once
 Task Manager
 Task Manager order
 Task Manager rows

@@ -177,6 +177,8 @@ Hide in fullscreen	全屏时隐藏
 Hide the dock	隐藏程序坞
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	开启后会隐藏 Windows 任务栏。右键单击程序坞可选择“显示 Windows 任务栏”。
 Hold it down and drag	按住并拖动
+Hover speed	高亮移动速度
+How fast the highlight follows the pointer	高亮跟随指针的速度
 How fast the dock moves	程序坞的移动速度
 How large the app icons are	应用图标的大小
 How long the pointer rests before it opens	指针停留多久后打开
@@ -184,6 +186,8 @@ How long volume, caps lock… popups stay	音量、大写锁定等弹窗的显�
 How quickly the island opens and closes	灵动岛打开和关闭的速度
 How thick the dock is	程序坞的粗细
 How thick the line is over maximised windows	窗口最大化时细线的粗细
+App button size	应用按钮大小
+Button width and highlight size	按钮宽度和高亮区域大小
 Icon size	图标大小
 Icon zoom	图标放大
 Icons grow under the pointer	指针下方的图标会放大
@@ -718,3 +722,7 @@ Frequent	常用
 Pinned	已固定
 Tray icons	托盘图标
 Hidden	隐藏
+Smooth tab switching	平滑切换标签页
+Tabs fade and slide into each other instead of switching at once	标签页之间以淡入淡出和滑动过渡，而不是瞬间切换
+Tab switch time	标签页切换时长
+How long the change from one tab to another takes	从一个标签页切换到另一个所需的时间

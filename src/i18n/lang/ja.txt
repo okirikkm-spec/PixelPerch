@@ -177,6 +177,8 @@ Hide in fullscreen	全画面表示で隠す
 Hide the dock	ドックを隠す
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	オンの間は Windows のタスクバーを隠します。ドックを右クリックすると [Windows タスクバーを表示] を選べます。
 Hold it down and drag	押したままドラッグ
+Hover speed	ハイライトの速度
+How fast the highlight follows the pointer	ハイライトがポインターを追う速さ
 How fast the dock moves	ドックが動く速さ
 How large the app icons are	アプリ アイコンの大きさ
 How long the pointer rests before it opens	開くまでポインターを置いておく時間
@@ -184,6 +186,8 @@ How long volume, caps lock… popups stay	音量や Caps Lock などのポップ
 How quickly the island opens and closes	アイランドが開閉する速さ
 How thick the dock is	ドックの太さ
 How thick the line is over maximised windows	最大化ウィンドウ上での線の太さ
+App button size	アプリボタンのサイズ
+Button width and highlight size	ボタンの幅とハイライトの大きさ
 Icon size	アイコンのサイズ
 Icon zoom	アイコンの拡大
 Icons grow under the pointer	ポインターの下のアイコンが大きくなります
@@ -718,3 +722,7 @@ Frequent	よく使う
 Pinned	ピン留め済み
 Tray icons	トレイアイコン
 Hidden	非表示
+Smooth tab switching	タブ切り替えを滑らかに
+Tabs fade and slide into each other instead of switching at once	タブを即座に切り替える代わりに、フェードとスライドで移行します
+Tab switch time	タブ切り替えの時間
+How long the change from one tab to another takes	あるタブから別のタブへ切り替わるのにかかる時間

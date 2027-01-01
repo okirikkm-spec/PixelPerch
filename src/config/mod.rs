@@ -164,6 +164,10 @@ pub struct IslandCfg {
     /// While music plays, the closed island is wider and shows the song's
     /// title and artist between the cover and the bars (#47).
     pub music_title: bool,
+    /// Tabs fade and slide into each other when switched.
+    pub tab_smooth: bool,
+    /// How long a tab switch takes (ms).
+    pub tab_anim_ms: u32,
     /// Windows keeps a strip at the top free for the island, so maximised
     /// and snapped windows stop below it (#28).
     pub reserve: bool,
@@ -191,6 +195,8 @@ impl Default for IslandCfg {
             opacity: None,
             music_line: false,
             music_title: false,
+            tab_smooth: true,
+            tab_anim_ms: 220,
             reserve: false,
         }
     }
@@ -585,6 +591,8 @@ pub struct TaskbarCfg {
     pub zoom: bool,
     /// How fast it moves.
     pub speed: BarSpeed,
+    /// Highlight speed as a percentage of the selected dock speed.
+    pub hover_speed: f32,
     /// A thin strip at the end that shows the desktop.
     pub desktop: bool,
     /// The short line on that strip; it lights up under the pointer either way.
@@ -619,8 +627,10 @@ pub struct TaskbarCfg {
     pub height: f32,
     /// Gap between the dock and the screen edge in DIPs (0..=24).
     pub gap: f32,
-    /// The app icons' size in percent (100..=150).
+    /// App button size in percent (100..=150).
     pub icons: f32,
+    /// App artwork size in DIP, independent of button width.
+    pub app_icon_size: f32,
     /// Pinned apps: paths or `shell:AppsFolder\<id>`. Absent until imported
     /// once from Windows' own pins.
     pub pinned: Option<Vec<String>>,
@@ -647,6 +657,7 @@ impl Default for TaskbarCfg {
             badges: true,
             zoom: true,
             speed: BarSpeed::Normal,
+            hover_speed: 100.0,
             desktop: false,
             desktop_line: true,
             search: true,
@@ -665,6 +676,7 @@ impl Default for TaskbarCfg {
             height: 48.0,
             gap: 8.0,
             icons: 100.0,
+            app_icon_size: 20.0,
             pinned: None,
             windows_pins: None,
             tray_order: Vec::new(),
@@ -683,11 +695,19 @@ impl TaskbarCfg {
         if self.autohide { self.hide } else { BarHide::Off }
     }
 
+    pub fn hover_percent(&self) -> f32 {
+        if self.hover_speed.is_finite() { self.hover_speed.clamp(50.0, 250.0) } else { 100.0 }
+    }
+
     pub fn height_dip(&self) -> f32 {
         self.height.clamp(32.0, 72.0)
     }
 
-    /// How much larger than usual the app icons are drawn (1..=1.5).
+    pub fn app_icon_dip(&self) -> f32 {
+        if self.app_icon_size.is_finite() { self.app_icon_size.clamp(12.0, 32.0) } else { 20.0 }
+    }
+
+    /// The scale of the app buttons (1..=1.5).
     pub fn icon_scale(&self) -> f32 {
         self.icons.clamp(100.0, 150.0) / 100.0
     }
@@ -1043,6 +1063,15 @@ clock = true
         assert!(parse("[music]
 tint = true
 ").unwrap().music.tint);
+    }
+
+    #[test]
+    fn hover_speed_has_safe_limits_and_keeps_old_settings_unchanged() {
+        assert_eq!(TaskbarCfg::default().hover_percent(), 100.0);
+        for (value, expected) in [(0, 50.0), (180, 180.0), (400, 250.0)] {
+            let c = parse(&format!("[taskbar]\nhover_speed = {value}")).unwrap();
+            assert_eq!(c.taskbar.hover_percent(), expected);
+        }
     }
 
     #[test]

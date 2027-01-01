@@ -45,7 +45,7 @@ use crate::taskbar::{self, clock};
 use crate::tools::{self, News, capture, picker::{self, Picked, Picker}};
 use crate::ui::hit::{Action, HitRegion, drag_action, drag_out, hit_test};
 use crate::ui::painter::{Align, Painter, TextCache, TextStyle, draw_on};
-use crate::ui::tabs::{TAB_ROW_HEIGHT, TabSlide, TabWheel, draw_tabs, draw_update, step_tab};
+use crate::ui::tabs::{TAB_ROW_HEIGHT, TabSlide, TabWheel, TiltWheel, draw_tabs, draw_update, step_tab};
 use crate::ui::touch::{self, Lift, TouchDrag};
 use crate::update::{self, Finished, Status};
 use crate::window::tray::{Tray, TrayCommand};
@@ -89,6 +89,8 @@ const RECHECK_LOOKS: u32 = 6;
 const TIMER_KEYS: usize = 10;
 /// A second look at the work area: Windows can finish moving it a little later.
 const TIMER_AREA: usize = 13;
+/// Brings the closed island's content back once the shape has settled.
+const TIMER_SHRINK: usize = 14;
 /// Windows has changed its colours: a look at the accent once they have settled.
 const TIMER_ACCENT: usize = 15;
 const ACCENT_WAIT_MS: u32 = 300;
@@ -129,6 +131,11 @@ const WHEEL_NOTCH: i32 = 120;
 const FADE_OUT_MS: i64 = 90;
 const FADE_IN_MS: i64 = 160;
 const FADE_IN_DELAY_MS: i64 = 90;
+/// How long after a closing animation starts the closed content comes back.
+/// The spring looks settled after ~100 ms (period 45 ms, damping 0.82), but
+/// its compositor batch only reports completion much later (~0.7 s). One
+/// timer per close is cheaper and makes the text appear at a steady time.
+const SHRINK_SETTLE_MS: u32 = 110;
 
 pub struct App {
     pub cfg: ConfigHolder,
@@ -188,9 +195,13 @@ pub struct App {
     /// Something that can be dragged out is pressed (DIP point): moving
     /// 6 DIP does this.
     press: Option<(f32, f32, Action)>,
-    /// The wheel over the tabs (or sideways) going from tab to tab.
+    /// The wheel over the tabs going from tab to tab.
     tab_wheel: TabWheel,
+    tilt_wheel: TiltWheel,
     tab_slide: TabSlide,
+    tab_fade: Option<TabFade>,
+    /// Display-frame beat while a tab switch animates (DwmFlush, like glide).
+    tab_frames: Option<crate::ui::glide::Frames>,
     /// A finger on the open island, from touch-down to lift.
     touch: Option<TouchDrag>,
     /// The active panel follows the pointer until the button is up.
@@ -251,6 +262,20 @@ fn shape_of(island: &crate::config::IslandCfg, size: SizeClass, scale: f32) -> (
 /// out, Windows' taskbar) would cover it, but never over a game (#37).
 fn comes_to_front(size: SizeClass, game_holds_screen: bool) -> bool {
     !game_holds_screen && (size == SizeClass::Expanded || size.is_popup())
+}
+
+/// Horizontal travel (DIP) of the old and new tab content while switching.
+const TAB_FADE_SHIFT: f32 = 16.0;
+
+/// Snapshot of the previous tab's content, fading out under the new one
+/// while the tabs change. Dropped as soon as the transition ends.
+struct TabFade {
+    old: windows::Win32::Graphics::Direct2D::ID2D1Bitmap1,
+    /// +1 when the new tab is to the right of the old one (content moves left).
+    dir: f32,
+    start: u64,
+    /// How long this switch takes (ms).
+    ms: u64,
 }
 
 /// What fills the closed island between the cover and the bars while
@@ -498,7 +523,10 @@ impl App {
             tab_drag: None,
             press: None,
             tab_wheel: TabWheel::default(),
+            tilt_wheel: TiltWheel::default(),
             tab_slide: TabSlide::default(),
+            tab_fade: None,
+            tab_frames: None,
             touch: None,
             pressed_in: false,
             half_char: None,
@@ -922,6 +950,17 @@ impl App {
         self.size = size;
         self.target_rect = target;
         self.area = area;
+        unsafe {
+            if size == SizeClass::Expanded || size.is_popup() {
+                // Its own content is faded in by the caller.
+                let _ = KillTimer(Some(self.hwnd()), TIMER_SHRINK);
+            } else if animate {
+                // Reveal the closed content by the time the spring has
+                // visually settled, without waiting for the compositor's
+                // (much later) batch completion.
+                SetTimer(Some(self.hwnd()), TIMER_SHRINK, SHRINK_SETTLE_MS, None);
+            }
+        }
         self.keep_room();
         self.update_volume_keys();
         Ok(())
@@ -969,15 +1008,17 @@ impl App {
         Ok(())
     }
 
-    /// A shape animation finished: fade the closed island's content back in.
+    /// The shape has settled closed: put the closed content where it is and
+    /// fade it back in.
     fn finish_shrink(&mut self) {
+        if self.size == SizeClass::Expanded || self.size.is_popup() {
+            return;
+        }
         if let Err(e) = self.visual.settle_content() {
             log::debug(&format!("content settle failed: {e}"));
         }
-        if self.size != SizeClass::Expanded {
-            self.redraw();
-            let _ = self.visual.fade_content(1.0, FADE_IN_MS, 0);
-        }
+        self.redraw();
+        let _ = self.visual.fade_content(1.0, FADE_IN_MS, 0);
         self.update_bars();
     }
 
@@ -996,9 +1037,22 @@ impl App {
         let full = RectF { x: sh, y: 0.0, w: cw - 2.0 * sh, h: ch };
         let size = self.size;
         let active = self.active;
-        let marker = self.tab_slide.frame(Self::now_ms());
+        let now = Self::now_ms();
+        let marker = self.tab_slide.frame(now);
+        let mut tab_fade = None;
+        if let Some(f) = self.tab_fade.as_ref() {
+            let elapsed = now.saturating_sub(f.start);
+            if elapsed < f.ms {
+                let t = elapsed as f32 / f.ms as f32;
+                let ease = t * t * (3.0 - 2.0 * t);
+                tab_fade = Some((f.old.clone(), f.dir, ease));
+            }
+        }
+        if tab_fade.is_none() {
+            self.tab_fade = None;
+        }
         let order: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
-        let popup_kind = self.popups.current(Self::now_ms()).cloned();
+        let popup_kind = self.popups.current(now).cloned();
         let live = self.panels.iter().find_map(|p| p.live());
         let glow = slim_glow(live.as_ref().map(|l| l.color), self.cfg.current.music.tint);
         // Without a picture there is no colour of its own to take.
@@ -1015,8 +1069,37 @@ impl App {
                     if matches!(update::status(), Status::Ready(_)) {
                         draw_update(p, full, order.len(), &mut hits);
                     }
-                    panels[active].draw(p, area, &mut hits);
-                    shapes = p.take_shapes();
+                    if let Some((old, dir, ease)) = &tab_fade {
+                        // Old content slides out and fades under the new one,
+                        // which slides in from the side the tab came from.
+                        let old_dx = -dir * TAB_FADE_SHIFT * ease;
+                        let new_dx = dir * TAB_FADE_SHIFT * (1.0 - ease);
+                        let new_alpha = *ease;
+                        let hit_start = hits.len();
+                        let shape_start = p.shape_count();
+                        p.push_clip(area);
+                        // Draw the new tab first (the opacity layer replaces
+                        // what is under it), then the old snapshot over it.
+                        p.translate(new_dx, 0.0);
+                        p.push_opacity(new_alpha);
+                        panels[active].draw(p, area, &mut hits);
+                        p.pop_opacity();
+                        p.translate(-new_dx, 0.0);
+                        p.bitmap(old, RectF { x: old_dx, y: 0.0, w: cw, h: ch }, 1.0 - *ease);
+                        p.pop_clip();
+                        shapes = p.take_shapes();
+                        if new_dx != 0.0 {
+                            for h in &mut hits[hit_start..] {
+                                h.rect.x += new_dx;
+                            }
+                            for s in &mut shapes[shape_start..] {
+                                s.rect.x += new_dx;
+                            }
+                        }
+                    } else {
+                        panels[active].draw(p, area, &mut hits);
+                        shapes = p.take_shapes();
+                    }
                 }
                 SizeClass::Slim => {
                     // No room for art here: the line may glow in the music's colour.
@@ -1121,7 +1204,34 @@ impl App {
         self.last_frame = None;
     }
 
-    /// One frame of the glide: the tab is scrolled to where it has got.
+    /// Starts the display-frame beat if it isn't running (shared message with glide).
+    fn start_tab_frames(&mut self) {
+        if self.tab_frames.is_none() {
+            self.tab_frames = Some(crate::ui::glide::Frames::start(self.hwnd().0 as isize, WM_APP_FRAME));
+        }
+    }
+
+    fn stop_tab_frames(&mut self) {
+        self.tab_frames = None;
+    }
+
+    /// One display frame of a tab switch: redraw until the fade and marker rest.
+    fn tab_frame(&mut self) {
+        if !self.tab_slide.running() && self.tab_fade.is_none() {
+            self.stop_tab_frames();
+            return;
+        }
+        self.redraw();
+        if self.tab_slide.running() || self.tab_fade.is_some() {
+            if let Some(f) = &self.tab_frames {
+                f.done();
+            }
+        } else {
+            self.stop_tab_frames();
+        }
+    }
+
+    /// A frame of the glide: the tab is scrolled to where it has got.
     fn glide_frame(&mut self) {
         let now = std::time::Instant::now();
         let dt = self.last_frame.map_or(0.016, |t| now.duration_since(t).as_secs_f32());
@@ -1198,11 +1308,39 @@ impl App {
             || (matches!(self.size, SizeClass::Collapsed | SizeClass::Music) && live && live_middle(self.size, self.cfg.current.music.clock) == LiveMiddle::Clock)
     }
 
-    /// Use the panel rate again as soon as the tab marker settles.
+    /// Capture a tab's content now, before closing it, for the switch fade.
+    fn capture_tab(&mut self, idx: usize) -> Option<windows::Win32::Graphics::Direct2D::ID2D1Bitmap1> {
+        let island = &self.cfg.current.island;
+        let (cw, ch) = island_size_dip(island, SizeClass::Expanded);
+        let sh = crate::layout::shoulder_dip(island, SizeClass::Expanded);
+        let full = RectF { x: sh, y: 0.0, w: cw - 2.0 * sh, h: ch };
+        let area = crate::ui::tabs::panel_area(full);
+        let s = self.monitor.scale;
+        let theme = self.cfg.current.active_theme().clone();
+        let dev = &self.dev;
+        let text = &self.text;
+        let panel = self.panels.get_mut(idx)?;
+        let mut hits = Vec::new();
+        let res = crate::ui::painter::capture(
+            &dev.d2d,
+            &dev.dwrite,
+            text,
+            &theme,
+            s,
+            ((cw * s).ceil() as u32, (ch * s).ceil() as u32),
+            |p| panel.draw(p, area, &mut hits),
+        );
+        // Drawing the snapshot must not leave its scroll report behind.
+        let _ = crate::ui::scroll::take();
+        res.ok()
+    }
+
+    /// The tabs' marker and the content transition run on the display-frame
+    /// beat (`WM_APP_FRAME`), not on a 16 ms timer; this keeps the panel's own
+    /// redraw rate for while nothing is switching.
     fn update_tick(&self) {
         let want = if self.size == SizeClass::Expanded {
-            let panel = self.panels[self.active].tick_ms();
-            if self.tab_slide.running() { Some(panel.unwrap_or(16).min(16)) } else { panel }
+            self.panels[self.active].tick_ms()
         } else {
             None
         };
@@ -1268,6 +1406,8 @@ impl App {
             return;
         }
         self.tab_slide = TabSlide::default();
+        self.tab_fade = None;
+        self.stop_tab_frames();
         // Reminders behind the one showing come once it is closed again.
         self.waiting.extend(self.popups.clear());
         unsafe {
@@ -1293,6 +1433,8 @@ impl App {
             return;
         }
         overlay::set_click_through(self.hwnd(), true);
+        self.tab_fade = None;
+        self.stop_tab_frames();
         self.dwell.block_until_leave();
         self.end_tab_drag();
         self.dragging = None;
@@ -1350,6 +1492,10 @@ impl App {
     /// Wheel steps towards the next tab (`delta` > 0) or the one before.
     fn turn_tabs(&mut self, delta: i32) {
         let step = self.tab_wheel.turn(delta);
+        self.move_tabs(step);
+    }
+
+    fn move_tabs(&mut self, step: i32) {
         let to = step_tab(self.active, self.panels.len(), step);
         if to != self.active {
             self.select_tab(self.panels[to].id());
@@ -1362,11 +1508,26 @@ impl App {
         if idx == self.active {
             return;
         }
+        let old = self.active;
+        let dragging = matches!(self.tab_drag, Some((_, _, true)));
+        let smooth = self.cfg.current.island.tab_smooth;
+        let anim_ms = self.cfg.current.island.tab_anim_ms.clamp(80, 1000);
+        let snapshot = if smooth && !dragging && self.size == SizeClass::Expanded { self.capture_tab(old) } else { None };
+        let now = Self::now_ms();
+        let dir = if idx > old { 1.0 } else { -1.0 };
+        self.tab_fade = snapshot.map(|bmp| TabFade { old: bmp, dir, start: now, ms: anim_ms as u64 });
         self.with_active(|p, ctx| p.on_close(ctx));
         self.glide = Default::default();
         self.stop_glide();
-        if !matches!(self.tab_drag, Some((_, _, true))) {
-            self.tab_slide.start(self.active, idx, Self::now_ms());
+        if !dragging && smooth {
+            self.tab_slide.start(old, idx, now, anim_ms);
+        } else {
+            self.tab_slide = TabSlide::default();
+        }
+        if self.tab_slide.running() || self.tab_fade.is_some() {
+            self.start_tab_frames();
+        } else {
+            self.stop_tab_frames();
         }
         self.active = idx;
         self.with_active(|p, ctx| p.on_open(ctx));
@@ -1382,6 +1543,8 @@ impl App {
         }
         self.tab_drag = Some((id, start, true));
         self.tab_slide = TabSlide::default();
+        self.tab_fade = None;
+        self.stop_tab_frames();
         // The dragged tab is the open one, so the island comes back to it.
         if !moved {
             self.select_tab(id);
@@ -1673,12 +1836,19 @@ impl App {
         crate::calendar::feeds::set_notes(self.cfg.current.calendar.notes);
         crate::music::session::set_player(&self.cfg.current.music.player);
         self.tray.set_visible(tray_visible(&self.cfg.current));
+        if !self.cfg.current.island.tab_smooth {
+            self.tab_slide = TabSlide::default();
+            self.tab_fade = None;
+            self.stop_tab_frames();
+        }
         let cfg = &self.cfg.current;
         taskbar::sync(cfg, &self.dev, &self.tx);
         let new_order = panel_ids(cfg);
         let old_order: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
         if new_order != old_order {
             self.tab_slide = TabSlide::default();
+            self.tab_fade = None;
+            self.stop_tab_frames();
             let active_id = old_order.get(self.active).copied();
             let old = std::mem::take(&mut self.panels);
             self.panels = arrange_panels(&new_order, old, &self.tx);
@@ -2019,10 +2189,10 @@ impl App {
                 }
                 Some(LRESULT(0))
             }
-            WM_APP_ANIM_DONE => {
-                self.finish_shrink();
-                Some(LRESULT(0))
-            }
+            // Posted from the compositor's shape batch. It comes much later
+            // than the visible spring and can be stale (from an animation a
+            // newer one replaced), so closed content is timed by TIMER_SHRINK.
+            WM_APP_ANIM_DONE => Some(LRESULT(0)),
             WM_APP_FOREGROUND => {
                 // Once more in a moment: some change after they have said so.
                 self.recheck_looks = RECHECK_LOOKS;
@@ -2105,6 +2275,7 @@ impl App {
             }
             WM_APP_FRAME => {
                 self.glide_frame();
+                self.tab_frame();
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == TIMER_AREA => {
@@ -2236,18 +2407,24 @@ impl App {
             }
             // Alt let go after Alt+Space: no menu to go into.
             WM_SYSKEYUP | WM_SYSCHAR if self.size == SizeClass::Expanded => Some(LRESULT(0)),
-            // Sideways (a tilted wheel, two fingers on a touchpad) goes from tab
-            // to tab anywhere on the island: right is the next one.
-            WM_MOUSEHWHEEL if self.size == SizeClass::Expanded => {
-                self.turn_tabs(((wparam.0 >> 16) & 0xFFFF) as i16 as i32);
-                Some(LRESULT(0))
-            }
-            WM_MOUSEWHEEL if self.size == SizeClass::Expanded => {
-                let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            WM_MOUSEHWHEEL | WM_MOUSEWHEEL if self.size == SizeClass::Expanded => {
+                let mut delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as i32;
                 // The wheel tells where on the screen, everything else where in the window.
                 let (sx, sy) = ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
                 let s = self.monitor.scale;
                 let (x, y) = ((sx - self.target_rect.left) as f32 / s, (sy - self.target_rect.top) as f32 / s);
+                if msg == WM_MOUSEHWHEEL {
+                    let step = self.tilt_wheel.turn(delta, std::time::Instant::now());
+                    if step == 0 {
+                        return Some(LRESULT(0));
+                    }
+                    if !self.scroll.is_some_and(|i| i.takes_tilt(x, y)) {
+                        self.move_tabs(step);
+                        return Some(LRESULT(0));
+                    }
+                    // Rightward tilt moves the strip like a downward wheel turn.
+                    delta = -step * WHEEL_NOTCH;
+                }
                 // Over the tabs it goes from tab to tab: down is the next one.
                 if y < TAB_ROW_HEIGHT {
                     self.turn_tabs(-delta);
@@ -2351,6 +2528,13 @@ impl App {
                 self.hover.set_pointer(None);
                 self.apply_hover();
                 self.schedule_collapse();
+                Some(LRESULT(0))
+            }
+            WM_TIMER if wparam.0 == TIMER_SHRINK => {
+                unsafe {
+                    let _ = KillTimer(Some(self.hwnd()), TIMER_SHRINK);
+                }
+                self.finish_shrink();
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == TIMER_COLLAPSE => {

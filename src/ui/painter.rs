@@ -11,9 +11,9 @@ use windows::UI::Composition::CompositionDrawingSurface;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_F, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR,
     D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_LINE_JOIN_ROUND, D2D1_ROUNDED_RECT,
-    D2D1_STROKE_STYLE_PROPERTIES, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1DeviceContext5, ID2D1SvgDocument, ID2D1LinearGradientBrush, ID2D1PathGeometry, ID2D1RenderTarget, ID2D1SolidColorBrush,
+    D2D1_LAYER_PARAMETERS1, D2D1_STROKE_STYLE_PROPERTIES, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1DeviceContext5, ID2D1Layer, ID2D1SvgDocument, ID2D1LinearGradientBrush, ID2D1PathGeometry, ID2D1RenderTarget, ID2D1SolidColorBrush,
     D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
 };
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_GRADIENT_STOP};
@@ -128,10 +128,58 @@ pub fn draw_on<F: FnOnce(&mut Painter)>(
     }
 }
 
+/// Draws `f` into a new bitmap of `w` by `h` physical pixels (transparent
+/// first) at DIP `scale`: a snapshot of a tab's content while tabs change.
+pub fn capture<F: FnOnce(&mut Painter)>(
+    d2d: &windows::Win32::Graphics::Direct2D::ID2D1Device,
+    dwrite: &IDWriteFactory,
+    cache: &TextCache,
+    theme: &Theme,
+    scale: f32,
+    (w, h): (u32, u32),
+    f: F,
+) -> Result<ID2D1Bitmap1> {
+    use windows::Win32::Graphics::Direct2D::Common::{D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT, D2D_SIZE_U};
+    use windows::Win32::Graphics::Direct2D::{D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE};
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+    unsafe {
+        let ctx = d2d.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
+        let size = D2D_SIZE_U { width: w.max(1), height: h.max(1) };
+        let how = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+            ..Default::default()
+        };
+        let target = ctx.CreateBitmap(size, None, 0, &how)?;
+        ctx.SetTarget(&target);
+        place(&ctx, scale, POINT::default());
+        ctx.BeginDraw();
+        ctx.Clear(Some(&D2D1_COLOR_F::default()));
+        let brush = ctx.CreateSolidColorBrush(&d2d_color(theme.text), None)?;
+        let mut p = Painter { ctx: ctx.clone(), theme, dwrite, cache, brush, shapes: None };
+        f(&mut p);
+        ctx.EndDraw(None, None)?;
+        // A target bitmap can't be drawn from directly; copy it to a plain one.
+        let how = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+            bitmapOptions: D2D1_BITMAP_OPTIONS_NONE,
+            ..Default::default()
+        };
+        let snap = ctx.CreateBitmap(size, None, 0, &how)?;
+        snap.CopyFromBitmap(None, &target, None)?;
+        Ok(snap)
+    }
+}
+
 impl Painter<'_> {
     /// From here on, keeps the shapes that are drawn (see `take_shapes`).
     pub fn keep_shapes(&mut self) {
         self.shapes = Some(Vec::new());
+    }
+
+    /// How many shapes have been noted so far (`keep_shapes` first).
+    pub fn shape_count(&self) -> usize {
+        self.shapes.as_ref().map_or(0, Vec::len)
     }
 
     /// The shapes drawn since `keep_shapes`.
@@ -235,6 +283,40 @@ impl Painter<'_> {
 
     pub fn pop_clip(&mut self) {
         unsafe { self.ctx.PopAxisAlignedClip() }
+    }
+
+    /// Draws a snapshot bitmap into `r`, faded by `opacity`.
+    pub fn bitmap(&mut self, bmp: &ID2D1Bitmap1, r: RectF, opacity: f32) {
+        unsafe {
+            let _ = self.ctx.DrawBitmap(bmp, Some(&d2d_rect(r)), opacity, D2D1_INTERPOLATION_MODE_LINEAR, None, None);
+        }
+    }
+
+    /// Shifts following drawing by `(dx, dy)` DIPs (undo with the negatives).
+    pub fn translate(&mut self, dx: f32, dy: f32) {
+        unsafe {
+            let mut t = Matrix3x2::default();
+            self.ctx.GetTransform(&mut t);
+            self.ctx.SetTransform(&(Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: dx, m32: dy } * t));
+        }
+    }
+
+    /// Starts a group drawn at `opacity` (end it with `pop_opacity`).
+    pub fn push_opacity(&mut self, opacity: f32) {
+        let params = D2D1_LAYER_PARAMETERS1 {
+            contentBounds: D2D_RECT_F { left: -1.0e6, top: -1.0e6, right: 1.0e6, bottom: 1.0e6 },
+            opacity,
+            ..Default::default()
+        };
+        unsafe {
+            let _ = self.ctx.PushLayer(&params, None::<&ID2D1Layer>);
+        }
+    }
+
+    pub fn pop_opacity(&mut self) {
+        unsafe {
+            let _ = self.ctx.PopLayer();
+        }
     }
 
     pub fn circle(&mut self, cx: f32, cy: f32, radius: f32, c: Rgba) {

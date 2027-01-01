@@ -177,6 +177,8 @@ Hide in fullscreen	Ocultar em tela cheia
 Hide the dock	Ocultar o dock
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	Oculta a barra de tarefas do Windows enquanto ativado. Clique com o botão direito no dock para Mostrar barra de tarefas do Windows.
 Hold it down and drag	Mantenha pressionado e arraste
+Hover speed	Velocidade do destaque
+How fast the highlight follows the pointer	Rapidez com que o destaque segue o ponteiro
 How fast the dock moves	A rapidez com que o dock se move
 How large the app icons are	O tamanho dos ícones dos aplicativos
 How long the pointer rests before it opens	Quanto tempo o ponteiro fica parado antes de abrir
@@ -184,6 +186,8 @@ How long volume, caps lock… popups stay	Quanto tempo ficam os pop-ups de volum
 How quickly the island opens and closes	A rapidez com que a ilha abre e fecha
 How thick the dock is	A espessura do dock
 How thick the line is over maximised windows	A espessura da linha sobre janelas maximizadas
+App button size	Tamanho do botão
+Button width and highlight size	Largura do botão e tamanho do destaque
 Icon size	Tamanho dos ícones
 Icon zoom	Zoom dos ícones
 Icons grow under the pointer	Os ícones crescem sob o ponteiro
@@ -718,3 +722,7 @@ Frequent	Frequentes
 Pinned	Fixados
 Tray icons	Ícones da bandeja
 Hidden	Oculta
+Smooth tab switching	Troca de abas suave
+Tabs fade and slide into each other instead of switching at once	As abas surgem e deslizam suavemente umas sobre as outras em vez de trocar de uma vez
+Tab switch time	Duração da troca de aba
+How long the change from one tab to another takes	Quanto tempo leva a troca de uma aba para outra

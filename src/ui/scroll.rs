@@ -116,11 +116,26 @@ impl ScrollInfo {
     pub fn over(&self, x: f32, y: f32) -> bool {
         self.view.contains(x, y)
     }
+
+    /// Keep a tilt inside a scrollable strip even when it reaches either end.
+    pub fn takes_tilt(&self, x: f32, y: f32) -> bool {
+        self.horizontal && self.max() > 0.0 && self.over(x, y)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_scrollable_horizontal_strip_under_the_pointer_takes_tilt() {
+        let strip = ScrollInfo { horizontal: true, ..info(0.0) };
+        assert!(strip.takes_tilt(15.0, 60.0));
+        assert!(ScrollInfo { offset: strip.max(), ..strip }.takes_tilt(15.0, 60.0));
+        assert!(!strip.takes_tilt(15.0, 20.0));
+        assert!(!info(0.0).takes_tilt(15.0, 60.0));
+        assert!(!ScrollInfo { content: strip.view.w, ..strip }.takes_tilt(15.0, 60.0));
+    }
 
     fn info(offset: f32) -> ScrollInfo {
         ScrollInfo { view: RectF { x: 10.0, y: 50.0, w: 300.0, h: 100.0 }, offset, content: 400.0, horizontal: false, step: 48.0, bar: true }

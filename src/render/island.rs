@@ -78,6 +78,7 @@ pub struct IslandVisual {
     shape_size: Vector2,
     /// How long its animations take next to the usual ones.
     pace: f32,
+    highlight_pace: f32,
 }
 
 fn color(c: Rgba) -> Color {
@@ -256,6 +257,7 @@ impl IslandVisual {
             snap_content: false,
             shape_size: Vector2 { x: 0.0, y: 0.0 },
             pace: 1.0,
+            highlight_pace: 1.0,
         })
     }
 
@@ -284,6 +286,12 @@ impl IslandVisual {
 
     pub fn set_pace(&mut self, pace: f32) {
         self.pace = pace.clamp(0.25, 4.0);
+        self.highlight_pace = self.pace;
+    }
+
+    pub fn set_dock_pace(&mut self, cfg: &crate::config::TaskbarCfg) {
+        self.set_pace(cfg.speed.pace());
+        self.highlight_pace = self.pace * 100.0 / cfg.hover_percent();
     }
 
     pub fn set_theme(&mut self, t: &Theme) -> Result<()> {
@@ -312,6 +320,34 @@ impl IslandVisual {
             }
         }
         Ok(())
+    }
+
+    /// Keep a small handle visible while the dock itself is offscreen.
+    pub fn dock_handle(&self, size: Vector2, offset: Vector2) -> Result<()> {
+        let c = &self.dev_compositor;
+        let handle = c.CreateContainerVisual()?;
+        handle.SetSize(size)?;
+        handle.SetOffset(Vector3 { x: offset.x, y: offset.y, z: 0.0 })?;
+        let geo = c.CreateRoundedRectangleGeometry()?;
+        // Keep the bottom arc below the visible fill, just as during folding.
+        let radius = size.y / 2.0;
+        let (_, clip_size) = body_clip(Some(Edge::Bottom), size, radius, 0.0);
+        geo.SetSize(clip_size)?;
+        geo.SetCornerRadius(Vector2 { x: radius, y: radius })?;
+        handle.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
+        for layer in [&self.backdrop, &self.tint] {
+            if let Ok(brush) = layer.Brush() {
+                let fill = c.CreateSpriteVisual()?;
+                fill.SetSize(size)?;
+                fill.SetBrush(&brush)?;
+                handle.Children()?.InsertAtTop(&fill)?;
+            }
+        }
+        self._target.SetRoot(&handle)
+    }
+
+    pub fn restore_dock(&self) -> Result<()> {
+        self._target.SetRoot(&self.root)
     }
 
     /// Shows or hides the whole island (fullscreen apps, tray "Pause").
@@ -450,7 +486,7 @@ impl IslandVisual {
         let Some(r) = r else {
             if self.hl_on {
                 self.hl_on = false;
-                self.hl.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace, 0.0, fade_ms)?)?;
+                self.hl.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.highlight_pace, 0.0, fade_ms)?)?;
             }
             return Ok(());
         };
@@ -459,15 +495,15 @@ impl IslandVisual {
         let off = Vector3 { x: r.x, y: r.y, z: 0.0 };
         let size = Vector2 { x: r.w, y: r.h };
         if self.hl_on && glide {
-            self.hl.StartAnimation(&HSTRING::from("Offset"), &spring3(c, self.pace, off)?)?;
-            self.hl.StartAnimation(&HSTRING::from("Size"), &spring2(c, self.pace, size)?)?;
+            self.hl.StartAnimation(&HSTRING::from("Offset"), &spring3(c, self.highlight_pace, off)?)?;
+            self.hl.StartAnimation(&HSTRING::from("Size"), &spring2(c, self.highlight_pace, size)?)?;
         } else {
             self.hl.SetOffset(off)?;
             self.hl.SetSize(size)?;
             self.hl.StartAnimation(&HSTRING::from("Offset"), &at_once3(c, off)?)?;
             self.hl.StartAnimation(&HSTRING::from("Size"), &at_once2(c, size)?)?;
             if !self.hl_on {
-                self.hl.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace, 1.0, fade_ms)?)?;
+                self.hl.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.highlight_pace, 1.0, fade_ms)?)?;
             }
             self.hl_on = true;
         }

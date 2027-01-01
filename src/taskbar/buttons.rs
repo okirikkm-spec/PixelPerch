@@ -11,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     KillTimer, SHELLHOOKINFO, SetTimer, WM_CAPTURECHANGED, WM_CLOSE, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP, WM_TIMER,
 };
 
-use super::bar::{BarHit, ICON, TaskCell};
+use super::bar::{BarHit, TaskCell};
 use super::flyout::{self, Flyout, FlyoutKind, MenuOf, MenuRowKind, RowHit};
 use super::geometry;
 use super::jumplist::{self, JumpAction};
@@ -378,8 +378,9 @@ impl Host {
     /// One button per app, for a bar at `scale`.
     pub(super) fn task_cells(&mut self, i: usize) -> Vec<TaskCell> {
         let scale = self.bars[i].monitor.scale;
-        let px = icons::native_icon_px(ICON, scale);
-        let large_px = LARGE_PX.max(icons::native_icon_px(ICON * 2.0, scale));
+        let size = self.cfg.app_icon_dip();
+        let px = icons::native_icon_px(size, scale).max((size * scale).ceil() as i32);
+        let large_px = LARGE_PX.max(icons::native_icon_px(size * 2.0, scale));
         let active = self.tasks.active();
         let groups = self.bar_groups(i);
         let mut out = Vec::with_capacity(groups.len());
@@ -389,6 +390,7 @@ impl Host {
             let large = if self.cfg.zoom { self.icons.get_zoom(&self.dev, &g.key, &sources, px, large_px) } else { None };
             let unread = if self.cfg.badges { self.badges.count(&self.app_ids(g)) } else { 0 };
             out.push(TaskCell {
+                icon_dip: size,
                 icon,
                 large,
                 badge: badges::label(unread),
@@ -546,6 +548,16 @@ impl Host {
             TaskClick::Activate(h) => winwatch::activate(h),
             TaskClick::Minimize(h) => winwatch::minimize(h),
             TaskClick::Choose => {
+                // Steam can leave a second minimised helper window on the
+                // same button. Restore the client on a direct button click.
+                if group.windows.iter().all(|&h| winwatch::is_minimised(h))
+                    && let Some(&main) = group.windows.iter().find(|&&h| {
+                        self.tasks.window(h).is_some_and(|w| winwatch::steam_main(&w.title, &w.exe))
+                    })
+                {
+                    winwatch::activate(main);
+                    return;
+                }
                 // More windows than fit as previews are listed instead.
                 if let Some(a) = anchor
                     && !(g < self.bars[i].shown_tasks() && self.show_peek(i, g))
@@ -976,6 +988,9 @@ impl Host {
 
     /// Puts `open` up in place of any flyout showing (which fades away).
     pub(super) fn replace_flyout(&mut self, open: OpenFlyout) {
+        self.tray_away = None;
+        self.tray_menu = None;
+        self.flyout_press = None;
         if let Some(old) = self.flyout.replace(open) {
             self.fade(old.flyout);
         }
@@ -998,6 +1013,9 @@ impl Host {
 
     /// Lets a closed flyout shrink and fade before its window goes.
     fn fade(&mut self, f: Flyout) {
+        if f.kind == FlyoutKind::TrayOverflow {
+            unsafe { let _ = KillTimer(Some(f.hwnd), TIMER_TRAY_MENU); }
+        }
         f.fade_out();
         self.fading.push(f);
         if let Some(b) = self.bars.first() {

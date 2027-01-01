@@ -4,10 +4,15 @@
 
 use std::collections::{HashMap, HashSet};
 
-use windows::Win32::Foundation::{LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, GetWindowRect, KillTimer, SetTimer, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_RBUTTONUP};
+use windows::Win32::UI::Input::KeyboardAndMouse::GetCapture;
+use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GWL_STYLE, GetAncestor, GetCursorPos, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, SetTimer, WindowFromPoint, WS_CAPTION, WS_POPUP, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_RBUTTONUP};
 
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, IsWindowVisible, KillTimer, SetWindowPos, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+};
+use windows::core::BOOL;
 use super::bar::{BarHit, TRAY_ICON, centred};
 use super::buttons::OpenFlyout;
 use super::flyout::{self, Flyout, FlyoutKind};
@@ -39,6 +44,7 @@ pub(super) struct TrayView {
     bitmaps: HashMap<(TrayId, isize, i32), Option<ID2D1Bitmap1>>,
     /// The left button's next release ends a double click already sent.
     swallow_up: bool,
+    ghub: Option<GhubMenu>,
 }
 
 fn guid_of(id: TrayId) -> Option<u128> {
@@ -193,6 +199,17 @@ impl Host {
                 }
             }
         }
+        // Some editions of G HUB register a GUID but query the window/id pair.
+        for icon in self.tray_view.shown.iter().chain(&self.tray_view.more) {
+            if matches!(icon.id, TrayId::Guid(_)) && is_ghub(&icon.exe) {
+                let alias = TrayId::Window(icon.hwnd, icon.uid);
+                if !rects.iter().any(|(id, _)| *id == alias)
+                    && let Some((_, r)) = rects.iter().find(|(id, _)| *id == icon.id).copied()
+                {
+                    rects.push((alias, r));
+                }
+            }
+        }
         t.set_rects(rects);
     }
 
@@ -224,7 +241,18 @@ impl Host {
         }
         self.publish_tray_rects_for(Some(i));
         let silent = self.tray.as_ref().is_some_and(|t| t.is_silent(icon.id));
-        if !post_click(icon, click, cursor()) {
+        let at = cursor();
+        if matches!(click, TrayClick::Left | TrayClick::Right) && icon.callback != 0 {
+            let pid = window_pid(HWND(super::tray::wide_handle(icon.hwnd) as *mut _));
+            if pid != 0 && (is_ghub(&icon.exe) || (icon.exe.is_empty() && crate::taskmgr::sys::exe_path(pid).is_some_and(|s| is_ghub(&s)))) {
+                let b = &self.bars[i];
+                let before = ghub_popups(pid);
+                self.tray_view.ghub = Some(GhubMenu { pid, at, before, until: super::buttons::now_ms() + 850, bar: i });
+                unsafe { SetTimer(Some(b.hwnd), super::TIMER_GHUB, 20, None); }
+                post_click(icon, TrayClick::Hover, at);
+            }
+        }
+        if !post_click(icon, click, at) {
             // Its app is gone without saying so.
             if let Some(t) = &self.tray {
                 t.remove_window(icon.hwnd);
@@ -233,6 +261,27 @@ impl Host {
         } else if silent {
             self.click_silent(i, icon, click);
         }
+    }
+
+    /// Only correct a newly opened, misplaced popup from the clicked tray process.
+    pub(super) fn check_ghub_menu(&mut self, i: usize) {
+        let bar = &self.bars[i];
+        let pending = self.tray_view.ghub.as_ref().filter(|m| m.bar == i);
+        if let Some(m) = pending && super::buttons::now_ms() < m.until {
+            let target = ghub_popups(m.pid).into_iter().find_map(|h| {
+                if m.before.contains(&h) { return None; }
+                let hwnd = HWND(h as *mut _);
+                let r = rect_of(hwnd)?;
+                ghub_target(r, bar.monitor.rect, m.at).map(|pos| (hwnd, pos))
+            });
+            let Some((hwnd, (x, y))) = target else { return };
+            let flags = SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER;
+            if let Err(e) = unsafe { SetWindowPos(hwnd, None, x, y, 0, 0, flags) } {
+                log::debug(&format!("G HUB menu position: {e}"));
+            }
+        }
+        if pending.is_some() { self.tray_view.ghub = None; }
+        unsafe { let _ = KillTimer(Some(bar.hwnd), super::TIMER_GHUB); }
     }
 
     /// A click whose app hasn't said where clicks go: it is asked once more,
@@ -274,6 +323,7 @@ impl Host {
             Ok(f) => {
                 let open = OpenFlyout::tray(f, i, anchor, icons);
                 self.draw_overflow(&open);
+                unsafe { SetTimer(Some(open.flyout.hwnd), TIMER_TRAY_MENU, TRAY_MENU_MS, None); }
                 open.flyout.show();
                 self.replace_flyout(open);
                 self.redraw(i);
@@ -335,25 +385,24 @@ impl Host {
         self.close_flyout();
     }
 
-    /// Looks whether that menu has gone.
+    /// Focus can stay on the tray after the pointer has left, or move to the
+    /// app while the pointer is still choosing a command in its menu.
     pub(super) fn on_tray_menu_timer(&mut self) {
-        let Some(hwnd) = self.flyout.as_ref().map(|f| f.flyout.hwnd) else { return };
-        // Clicked again, it has the focus and closes by losing it.
-        let focused = unsafe { GetForegroundWindow() } == hwnd;
-        if !focused && self.tray_menu_open() {
-            return;
-        }
-        unsafe {
-            let _ = KillTimer(Some(hwnd), TIMER_TRAY_MENU);
-        }
-        if !focused {
+        let Some(f) = self.flyout.as_ref().filter(|f| f.is_overflow()) else { return };
+        let Some(bar) = self.bars.get(f.bar) else { return };
+        let mut p = POINT::default();
+        if unsafe { GetCursorPos(&mut p) }.is_err() { return; }
+        let dragging = self.flyout_press.is_some() && unsafe { GetCapture() } == f.flyout.hwnd;
+        let inside = tray_contains(p, bar.rect, rect_of(f.flyout.hwnd), dragging,
+            || self.tray_menu.is_some_and(|(_, pid)| over_app_menu(p, pid)));
+        if tray_should_close(&mut self.tray_away, super::buttons::now_ms(), inside) {
             self.close_flyout();
         }
     }
 
     fn tray_menu_open(&self) -> bool {
         let Some(f) = self.flyout.as_ref().filter(|f| f.is_overflow()) else { return false };
-        let (Some(at), Some(b), Some(r)) = (self.tray_menu, self.bars.get(f.bar), rect_of(f.flyout.hwnd)) else { return false };
+        let (Some((at, _)), Some(b), Some(r)) = (self.tray_menu, self.bars.get(f.bar), rect_of(f.flyout.hwnd)) else { return false };
         waits_for_menu(super::buttons::now_ms().saturating_sub(at), || menu_against(r, b.monitor.rect))
     }
 
@@ -365,7 +414,10 @@ impl Host {
         let (x, y) = f.flyout.to_dip(px, py);
         let cells = flyout::overflow_cells(f.tray.len());
         if let Some(icon) = flyout::menu_hit(&cells, x, y).and_then(|k| f.tray.get(k).cloned()) {
-            self.tray_menu = (msg == WM_RBUTTONUP).then(super::buttons::now_ms);
+            self.tray_away = None;
+            let owner = HWND(super::tray::wide_handle(icon.hwnd) as *mut _);
+            self.tray_menu = (msg == WM_RBUTTONUP || msg == WM_LBUTTONUP)
+                .then(|| (super::buttons::now_ms(), window_pid(owner)));
             self.tray_click(bar, &icon, msg);
         }
     }
@@ -447,8 +499,84 @@ fn sound_words(volume: Option<(f32, bool)>) -> String {
     }
 }
 
-/// How often an icon's open menu is looked for.
-const TRAY_MENU_MS: u32 = 150;
+struct GhubMenu {
+    pid: u32,
+    at: (i32, i32),
+    before: Vec<isize>,
+    until: u64,
+    bar: usize,
+}
+
+fn is_ghub(exe: &str) -> bool {
+    std::path::Path::new(exe).file_name().is_some_and(|name| name.eq_ignore_ascii_case("lghub_system_tray.exe"))
+}
+
+fn ghub_popups(pid: u32) -> Vec<isize> {
+    struct Scan(u32, Vec<isize>);
+    unsafe extern "system" fn visit(hwnd: HWND, lp: LPARAM) -> BOOL {
+        // EnumWindows calls synchronously while the scan is alive.
+        let scan = unsafe { &mut *(lp.0 as *mut Scan) };
+        if window_pid(hwnd) == scan.0 && unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            let class = super::winwatch::class_of(hwnd);
+            let style = unsafe { GetWindowLongW(hwnd, GWL_STYLE) } as u32;
+            if !class.eq_ignore_ascii_case("tooltips_class32") && is_icon_menu(scan.0, scan.0, &class, style) {
+                scan.1.push(hwnd.0 as isize);
+            }
+        }
+        BOOL(1)
+    }
+    let mut scan = Scan(pid, Vec::new());
+    let _ = unsafe { EnumWindows(Some(visit), LPARAM(&mut scan as *mut Scan as isize)) };
+    scan.1
+}
+
+fn ghub_target(r: RectI, screen: RectI, (x, y): (i32, i32)) -> Option<(i32, i32)> {
+    let (w, h) = (r.width(), r.height());
+    let near = |a: i32, b: i32| a.abs_diff(b) <= 32;
+    if !(near(r.left, 0) && near(r.top, 0) || near(r.left, screen.left) && near(r.top, screen.top))
+        || w < 60 || h < 32 || w > screen.width() / 2 || h >= screen.height()
+        || !screen.contains(x, y) || r.contains(x, y)
+    { return None; }
+    let left = if x + w <= screen.right { x } else { x - w };
+    let top = if y - h >= screen.top { y - h } else { y };
+    Some((left.clamp(screen.left, screen.right - w), top.clamp(screen.top, screen.bottom - h)))
+}
+
+/// Only the open overflow needs polling. Allow a short crossing between windows.
+const TRAY_MENU_MS: u32 = 30;
+const TRAY_LEAVE_MS: u64 = 180;
+
+fn tray_contains(p: POINT, dock: RectI, tray: Option<RectI>, dragging: bool, over_menu: impl FnOnce() -> bool) -> bool {
+    dragging || dock.contains(p.x, p.y) || tray.is_some_and(|r| r.contains(p.x, p.y)) || over_menu()
+}
+
+fn tray_should_close(away: &mut Option<u64>, now: u64, inside: bool) -> bool {
+    if inside {
+        *away = None;
+        return false;
+    }
+    now.saturating_sub(*away.get_or_insert(now)) >= TRAY_LEAVE_MS
+}
+
+fn window_pid(h: HWND) -> u32 {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)); }
+    pid
+}
+
+/// Check the actual popup underneath the pointer, including nested menus.
+/// An open menu elsewhere must not keep the tray up forever.
+fn over_app_menu(p: POINT, pid: u32) -> bool {
+    let h = unsafe { GetAncestor(WindowFromPoint(p), GA_ROOT) };
+    if h.is_invalid() { return false; }
+    let style = unsafe { GetWindowLongW(h, GWL_STYLE) } as u32;
+    is_icon_menu(pid, window_pid(h), &super::winwatch::class_of(h), style)
+}
+
+fn is_icon_menu(icon_pid: u32, owner: u32, class: &str, style: u32) -> bool {
+    icon_pid != 0 && owner == icon_pid
+        && (class == "#32768" || (style & WS_POPUP.0 != 0 && style & WS_CAPTION.0 != WS_CAPTION.0))
+}
 /// How long an app may take to put up its menu.
 const MENU_COMES_MS: u64 = 700;
 
@@ -491,6 +619,62 @@ mod tests {
         assert!(hides_windows_mic(true, true));
         // On, but this PC has no mic button: Windows' sign stays.
         assert!(!hides_windows_mic(true, false));
+    }
+
+    #[test]
+    fn moving_between_dock_tray_and_menu_only_closes_after_leaving_all_three() {
+        let dock = RectI { left: 490, top: 1026, right: 1230, bottom: 1080 };
+        let tray = RectI { left: 1010, top: 890, right: 1202, bottom: 1018 };
+        let menu = RectI { left: 1170, top: 720, right: 1400, bottom: 950 };
+        let mut away = None;
+        let mut visit = |now, x, y, dragging| {
+            let inside = tray_contains(POINT { x, y }, dock, Some(tray), dragging, || menu.contains(x, y));
+            tray_should_close(&mut away, now, inside)
+        };
+        assert!(!visit(0, 1020, 1050, false));
+        assert!(!visit(100, 1020, 1022, false));
+        assert!(!visit(200, 1020, 970, false));
+        assert!(!visit(800, 1300, 850, false));
+        assert!(!visit(1500, 1300, 850, false));
+        assert!(!visit(1700, 200, 500, true));
+        assert!(!visit(2100, 200, 500, true));
+        assert!(!visit(2200, 200, 500, false));
+        assert!(!visit(2350, 200, 500, false));
+        assert!(visit(2380, 200, 500, false));
+    }
+
+    #[test]
+    fn ghub_moves_only_corner_popups_and_keeps_them_on_the_clicked_monitor() {
+        let screen = RectI { left: 0, top: 0, right: 1720, bottom: 1080 };
+        let menu = RectI { left: 0, top: 0, right: 250, bottom: 300 };
+        assert!(is_ghub(r"C:\Program Files\LGHUB\system_tray\lghub_system_tray.exe"));
+        assert!(!is_ghub("lghub_agent.exe"));
+        assert_eq!(ghub_target(menu, screen, (1140, 970)), Some((1140, 670)));
+        assert_eq!(ghub_target(menu, screen, (1600, 970)), Some((1350, 670)));
+        assert_eq!(ghub_target(menu, RectI { left: -1920, right: 0, ..screen }, (-200, 980)), Some((-450, 680)));
+        assert_eq!(ghub_target(RectI { left: 720, right: 970, ..menu }, screen, (1140, 970)), None);
+        assert_eq!(ghub_target(screen, screen, (1140, 970)), None);
+    }
+
+    #[test]
+    fn only_a_menu_of_the_clicked_application_counts() {
+        assert!(is_icon_menu(31, 31, "#32768", 0));
+        assert!(is_icon_menu(31, 31, "CustomMenu", WS_POPUP.0));
+        assert!(!is_icon_menu(31, 23, "#32768", WS_POPUP.0));
+        assert!(!is_icon_menu(31, 31, "MainWindow", WS_CAPTION.0));
+        assert!(!is_icon_menu(0, 0, "#32768", WS_POPUP.0));
+    }
+
+    #[test]
+    fn crossing_the_gap_or_returning_from_a_menu_restarts_the_leave_delay() {
+        let mut away = None;
+        assert!(!tray_should_close(&mut away, 100, false));
+        assert!(!tray_should_close(&mut away, 250, true));
+        assert!(!tray_should_close(&mut away, 500, false));
+        assert!(!tray_should_close(&mut away, 679, false));
+        assert!(tray_should_close(&mut away, 680, false));
+        assert!(!tray_should_close(&mut away, 900, true));
+        assert_eq!(away, None);
     }
 
     #[test]

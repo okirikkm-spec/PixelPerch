@@ -27,6 +27,7 @@ pub(super) const TIMER_AWAY: usize = 4;
 /// passing along the edge doesn't call it).
 const EDGE_MS: u32 = 120;
 const AWAY_MS: u32 = 250;
+const BOTTOM_AWAY_MS: u32 = 80;
 
 /// The desktop (there are small helper windows of its class too).
 fn is_whole_desktop(hwnd: HWND) -> bool {
@@ -81,6 +82,10 @@ pub(super) fn menu_against(dock: RectI, screen: RectI) -> bool {
     let style = unsafe { GetWindowLongW(front, GWL_STYLE) } as u32;
     let popup = style & WS_POPUP.0 != 0 && style & WS_CAPTION.0 != WS_CAPTION.0;
     pid != unsafe { GetCurrentProcessId() } && popup && near(front)
+}
+
+fn at_edge(b: &super::bar::Bar) -> bool {
+    pointer_in(b.strip()) || (b.side == super::Side::Bottom && pointer_in(b.handle()))
 }
 
 fn pointer_in(r: RectI) -> bool {
@@ -149,6 +154,8 @@ impl Host {
         self.note_screens(seen.iter().filter(|(_, _, s)| !monitors::is_desktop(&s.class)).map(|(h, id, _)| (*h, id.clone())).collect());
         let windows: Vec<(String, Seen)> = seen.into_iter().map(|(_, id, s)| (id, s)).collect();
         let game = monitors::game_holds_screen();
+        let entering = !self.task_view;
+        self.task_view = super::task_view::active();
         let mut reshaped = false;
         for i in 0..self.bars.len() {
             let Some(dock) = self.bars[i].dock() else { continue };
@@ -157,8 +164,14 @@ impl Host {
             let here: Vec<Seen> = windows.iter().filter(|(id, s)| *id == screen.id || monitors::is_desktop(&s.class)).map(|(_, s)| s.clone()).collect();
             let cover = cover_of(&here, screen.rect, dock, self.cfg.hiding(), game);
             let busy = self.in_use(i);
-            let next = self.bars[i].hiding.set_cover(cover, busy).set_panel(panel_here(&screen.id), busy);
+            let keep = self.task_view || self.view_action.as_ref().is_some_and(|p| p.bar == self.bars[i].hwnd);
+            let next = self.bars[i].hiding.set_cover(cover, busy).set_panel(keep || panel_here(&screen.id), busy);
             self.apply_hiding(i, next);
+            let mirror = self.task_view && self.side == super::Side::Bottom && next.place() == Place::Out;
+            self.bars[i].watch_view_pointer(mirror, &self.theme);
+            if entering && self.task_view {
+                self.bars[i].raise_for_task_view();
+            }
             let full = wants_full(self.cfg.width, here.iter().any(|s| s.maximised));
             if self.bars[i].full != full {
                 self.bars[i].full = full;
@@ -195,7 +208,7 @@ impl Host {
         let b = &self.bars[i];
         let out = b.hiding.place() == Place::Out;
         (out && pointer_in(b.rect))
-            || (b.hiding.watching() && pointer_in(b.strip()))
+            || (b.hiding.watching() && at_edge(b))
             || self.flyout.as_ref().is_some_and(|f| f.bar == i)
             || self.peek.as_ref().is_some_and(|p| p.bar == i)
             || (out && menu_against(b.rect, b.monitor.rect))
@@ -207,7 +220,8 @@ impl Host {
             let hwnd = Some(self.bars[i].hwnd);
             unsafe {
                 if next.watching() {
-                    SetTimer(hwnd, TIMER_AWAY, AWAY_MS, None);
+                    let interval = if self.bars[i].side == super::Side::Bottom { BOTTOM_AWAY_MS } else { AWAY_MS };
+                    SetTimer(hwnd, TIMER_AWAY, interval, None);
                 } else {
                     let _ = KillTimer(hwnd, TIMER_AWAY);
                 }
@@ -240,7 +254,7 @@ impl Host {
     /// every move would keep the dock away for as long as it pushes.
     pub(super) fn on_edge_touch(&mut self, i: usize) {
         let b = &mut self.bars[i];
-        if !b.edge_touched && b.hiding.place() == Place::Tucked && pointer_in(b.strip()) {
+        if !b.edge_touched && b.hiding.place() == Place::Tucked && at_edge(b) {
             b.edge_touched = unsafe { SetTimer(Some(b.hwnd), TIMER_EDGE, EDGE_MS, None) } != 0;
         }
     }
@@ -251,7 +265,7 @@ impl Host {
             let _ = KillTimer(Some(self.bars[i].hwnd), TIMER_EDGE);
         }
         self.bars[i].edge_touched = false;
-        if pointer_in(self.bars[i].strip()) {
+        if at_edge(&self.bars[i]) {
             self.call_out(i);
         }
     }

@@ -21,7 +21,7 @@ use windows::Win32::Graphics::Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAtt
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_TOPMOST, IDC_ARROW, LoadCursorW, MA_NOACTIVATE,
-    RegisterClassExW, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, WM_MOUSEACTIVATE, WNDCLASSEXW, WS_EX_NOACTIVATE,
+    KillTimer, SetTimer, RegisterClassExW, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, WM_MOUSEACTIVATE, WNDCLASSEXW, WS_EX_NOACTIVATE,
     WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{BOOL, PCWSTR, Result, w};
@@ -35,7 +35,8 @@ use crate::config::{BarShape, Rgba, StartLogo, TaskbarCfg, Theme};
 use crate::controls::panel::{battery_color, battery_glyph};
 use crate::layout::{RectF, RectI};
 use crate::log;
-use windows::Win32::Graphics::Gdi::{CreateRectRgn, SetWindowRgn};
+use windows::Win32::Graphics::Gdi::{CreatePolygonRgn, CreateRectRgn, DeleteObject, SetWindowRgn, WINDING};
+use windows::Win32::Foundation::POINT;
 use crate::monitors::MonitorInfo;
 use crate::render::device::RenderDevice;
 use crate::render::island::IslandVisual;
@@ -233,6 +234,7 @@ pub struct BarScene {
 
 /// One app's button.
 pub struct TaskCell {
+    pub icon_dip: f32,
     pub icon: Option<ID2D1Bitmap1>,
     /// A larger one, for when it grows under the pointer.
     pub large: Option<ID2D1Bitmap1>,
@@ -258,6 +260,8 @@ pub struct Bar {
     scene: Option<BarScene>,
     /// The part the highlight is on, to keep it there as the parts move.
     hovered: Option<BarHit>,
+    /// While Task View owns the mouse, the mirrored dock has its own pointer.
+    view_pointer: Option<super::task_view::Pointer>,
     /// The strip the dock has along its edge (physical px).
     pub area: RectI,
     /// The strip Windows holds for this dock as an app bar, if any.
@@ -279,12 +283,14 @@ pub struct Bar {
     pub hiding: Hiding,
     /// Sliding into its edge; the window becomes a strip when it ends.
     tucking: bool,
+    handle_shown: bool,
+    fold_due: Option<std::time::Instant>,
     /// The pointer is pushing against its edge; `TIMER_EDGE` runs.
     pub edge_touched: bool,
     pub side: Side,
     /// Thickness and gap from the screen edge (DIP).
     thick: f32,
-    /// How large the app icons are, as far as the thickness allows.
+    /// Button scale, limited by the thickness of the dock.
     icons: f32,
     gap: f32,
     /// The edge a notch dock hangs from; `None` for an island.
@@ -400,6 +406,12 @@ fn region_in(dock: RectI, window: RectI) -> RectI {
     RectI { left: dock.left - window.left, top: dock.top - window.top, right: dock.right - window.left, bottom: dock.bottom - window.top }
 }
 
+/// Match the straight sides of the dock. Its flared ends disappear as it folds.
+fn bottom_handle(screen: RectI, dock: RectI, scale: f32, shoulder: i32) -> RectI {
+    let h = (6.0 * scale).round() as i32;
+    RectI { left: (dock.left + shoulder).max(screen.left), right: (dock.right - shoulder).min(screen.right), top: screen.bottom - h, bottom: screen.bottom }
+}
+
 impl Bar {
     /// A dock on `side` of `mon`. It shows on its first draw.
     pub fn new(dev: &RenderDevice, mon: &MonitorInfo, cfg: &TaskbarCfg, side: Side) -> Result<Bar> {
@@ -421,7 +433,7 @@ impl Bar {
             }
         };
         let mut visual = visual;
-        visual.set_pace(cfg.speed.pace());
+        visual.set_dock_pace(cfg);
         // From here, Drop destroys the window.
         let mut bar = Bar {
             hwnd,
@@ -430,6 +442,7 @@ impl Bar {
             parts: DockParts::default(),
             hits: Vec::new(),
             hovered: None,
+            view_pointer: None,
             lens: Lens::default(),
             scene: None,
             area,
@@ -442,6 +455,8 @@ impl Bar {
             clipped: None,
             hiding: Hiding::default(),
             tucking: false,
+            handle_shown: false,
+            fold_due: None,
             edge_touched: false,
             side,
             thick,
@@ -515,11 +530,38 @@ impl Bar {
     /// edge while the dock is tucked away, and unseen while it is gone.
     fn set_window(&mut self, r: RectI) -> Result<()> {
         let place = self.hiding.place();
-        let r = if place == Place::Tucked { hide::strip_rect(r, self.monitor.rect, STRIP_PX, self.side) } else { r };
+        let handle = (place == Place::Tucked && self.side == Side::Bottom).then(|| self.handle());
+        let edge = if place == Place::Tucked { hide::strip_rect(r, self.monitor.rect, STRIP_PX, self.side) } else { r };
+        let r = handle.map_or(edge, |h| edge.union(&h));
         self.rect = r;
         let show = if place == Place::Gone { SWP_HIDEWINDOW } else { SWP_SHOWWINDOW };
         unsafe { SetWindowPos(self.hwnd, Some(HWND_TOPMOST), r.left, r.top, r.width(), r.height(), SWP_NOACTIVATE | show)? };
-        self.clip(None);
+        if let Some(h) = handle {
+            // Only the handle and the original two-pixel edge take pointer input.
+            let local = region_in(h, r);
+            let y = edge.top - r.top;
+            let (l, right, w, height) = (local.left, local.right, r.width(), r.height());
+            let points = [(0,y),(l,y),(l,0),(right,0),(right,y),(w,y),(w,height),(0,height)]
+                .map(|(x, y)| POINT { x, y });
+            unsafe {
+                let region = CreatePolygonRgn(&points, WINDING);
+                if !region.is_invalid() {
+                    if SetWindowRgn(self.hwnd, Some(region), true) == 0 {
+                        let _ = DeleteObject(region.into());
+                    } else {
+                        self.clipped = Some(h);
+                    }
+                }
+            }
+            self.visual.dock_handle(size_of_rect(h), offset_in(h, r))?;
+            self.handle_shown = true;
+        } else {
+            if self.handle_shown {
+                self.visual.restore_dock()?;
+                self.handle_shown = false;
+            }
+            self.clip(None);
+        }
         Ok(())
     }
 
@@ -552,6 +594,14 @@ impl Bar {
         Ok(())
     }
 
+    /// Keep focus on the Windows desktop chooser.
+    pub(super) fn raise_for_task_view(&self) {
+        unsafe {
+            let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+        }
+    }
+
     /// A tucked dock's strip goes above other topmost windows again: one of
     /// them over it would take the pointer that calls the dock.
     pub fn raise_strip(&self) {
@@ -567,6 +617,10 @@ impl Bar {
     /// `None` until drawn.
     pub fn dock(&self) -> Option<RectI> {
         self.rest
+    }
+
+    pub fn handle(&self) -> RectI {
+        bottom_handle(self.monitor.rect, self.rest.or(self.dock).unwrap_or(self.rect), self.monitor.scale, self.shoulder_px() as i32)
     }
 
     /// Where the pointer calls a tucked dock.
@@ -585,25 +639,96 @@ impl Bar {
         }
     }
 
-    /// Back to its full window, the dock itself still past the edge. Draw
-    /// it, then `slide_in`.
-    pub fn open_up(&mut self) -> Result<()> {
+    fn cancel_fold(&mut self) {
+        if self.fold_due.take().is_some() {
+            unsafe { let _ = KillTimer(Some(self.hwnd), super::TIMER_FOLD); }
+        }
         self.tucking = false;
+    }
+
+    /// The compositor reports a spring settling long after it looks still.
+    /// Like the upper island, retire the large input window on a cancellable timer.
+    pub fn finish_fold(&mut self) -> Result<()> {
+        let Some(due) = self.fold_due else { return Ok(()) };
+        if std::time::Instant::now() < due {
+            return Ok(());
+        }
+        self.cancel_fold();
+        if self.hiding.place() == Place::Tucked && let Some(dock) = self.rest.or(self.dock) {
+            self.dock = Some(dock);
+            self.set_window(dock)?;
+        }
+        Ok(())
+    }
+
+    pub fn open_up(&mut self) -> Result<()> {
+        let reversing = self.tucking && !self.handle_shown;
+        self.cancel_fold();
+        if self.side == Side::Bottom && let Some(dock) = self.dock {
+            self.shrinking = false;
+            let handle = self.handle();
+            let window = dock.union(&handle);
+            if !reversing {
+                // Only seed the spring after a completed fold. A reversal
+                // keeps its live position and velocity.
+                self.visual.set_content_opacity(0.0)?;
+                self.visual.set_shape(size_of_rect(handle), offset_in(handle, window),
+                    handle.height() as f32 * 0.5, Some(Edge::Bottom), 0.0, false)?;
+                self.set_window(window)?;
+            }
+            let (r, sh) = (self.radius_px(), self.shoulder_px());
+            return self.visual.set_shape(size_of_rect(dock), offset_in(dock, self.rect), r, self.hang, sh, true);
+        }
+        self.visual.set_content_opacity(1.0)?;
         self.dock.map_or(Ok(()), |d| self.jump_to(d))
     }
 
     pub fn slide_in(&self) -> Result<()> {
+        if self.side == Side::Bottom {
+            return self.visual.fade_content(1.0, 100, 25);
+        }
         self.visual.slide(ZERO, 1.0, false)
     }
 
     /// Off to where `hiding` says, coming from `was`.
     pub fn put_away(&mut self, was: Place) -> Result<()> {
         self.lens = Lens::default();
+        self.cancel_fold();
+        let slides = was == Place::Out && self.hiding.place() == Place::Tucked;
+        self.tucking = slides;
+        if slides && self.side == Side::Bottom {
+            // Keep the glass on screen. Only the icons fade while the same
+            // spring as the upper island brings the top edge down to the strip.
+            self.shrinking = false;
+            let handle = self.handle();
+            let window = self.rect.union(&handle);
+            if window != self.rect {
+                unsafe {
+                    SetWindowPos(self.hwnd, Some(HWND_TOPMOST), window.left, window.top,
+                        window.width(), window.height(), SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
+                }
+                self.rect = window;
+            }
+            self.clip(None);
+            self.visual.fade_content(0.0, 60, 0)?;
+            let size = size_of_rect(handle);
+            self.visual.set_shape(size, offset_in(handle, window), size.y * 0.5, Some(Edge::Bottom), 0.0, true)?;
+            let ms = (110.0 * super::pace()).ceil() as u32;
+            self.fold_due = Some(std::time::Instant::now() + std::time::Duration::from_millis(ms as u64));
+            if unsafe { SetTimer(Some(self.hwnd), super::TIMER_FOLD, ms, None) } == 0 {
+                self.cancel_fold();
+                if let Some(dock) = self.dock { self.set_window(dock)?; }
+            }
+            return Ok(());
+        }
+        if self.side == Side::Bottom {
+            self.shrinking = false;
+            if let Some(dock) = self.dock { self.set_window(dock)?; }
+            return Ok(());
+        }
         if let Some(rest) = self.rest.filter(|r| self.dock.is_some_and(|d| d != *r)) {
             self.jump_to(rest)?;
         }
-        let slides = was == Place::Out && self.hiding.place() == Place::Tucked;
-        self.tucking = slides;
         self.visual.slide(self.way_out(), 0.0, slides)?;
         match self.dock {
             Some(d) if !slides => self.set_window(d),
@@ -644,6 +769,10 @@ impl Bar {
     /// After a shrink's animation: the window follows the dock. Returns
     /// whether it moved (and so needs a redraw).
     pub fn finish_shrink(&mut self) -> Result<bool> {
+        // Old shape batches can finish during a later close or reopen.
+        if self.side == Side::Bottom && self.hiding.place() != Place::Out {
+            return Ok(false);
+        }
         if std::mem::take(&mut self.tucking) {
             self.shrinking = false;
             return self.dock.map_or(Ok(false), |d| self.jump_to(d).map(|_| false));
@@ -763,6 +892,38 @@ impl Bar {
     /// Glides the glass highlight to the part under the pointer (or fades it).
     pub fn show_hover(&mut self, part: Option<BarHit>, theme: &Theme) {
         self.hovered = part;
+        self.paint_highlight(theme);
+    }
+
+    /// The mirror receives mouse movement instead of this window. Never arm
+    /// TrackMouseEvent behind it: a false leave would cancel every frame.
+    pub(super) fn watch_view_pointer(&mut self, watch: bool, theme: &Theme) {
+        use super::task_view::{HOVER_TIMER, Pointer};
+        if watch == self.view_pointer.is_some() {
+            return;
+        }
+        if watch {
+            if unsafe { SetTimer(Some(self.hwnd), HOVER_TIMER, 10, None) } == 0 { return; }
+            self.view_pointer = Some(Pointer::default());
+            self.update_view_pointer(theme);
+        } else {
+            unsafe { let _ = KillTimer(Some(self.hwnd), HOVER_TIMER); }
+            self.view_pointer = None;
+        }
+        self.paint_highlight(theme);
+    }
+
+    pub(super) fn update_view_pointer(&mut self, theme: &Theme) {
+        let Some(old) = self.view_pointer else { return };
+        let next = super::task_view::pointer(self);
+        if next != old {
+            self.view_pointer = Some(next);
+            self.paint_highlight(theme);
+        }
+    }
+
+    fn paint_highlight(&mut self, theme: &Theme) {
+        let (part, down) = self.view_pointer.map_or((self.hovered, false), |p| (p.hit, p.down));
         let s = self.monitor.scale;
         let vertical = self.side.is_vertical();
         // It glides straight to the size its icon is growing to.
@@ -791,7 +952,8 @@ impl Bar {
             };
             RectF { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s }
         });
-        let c = Rgba(theme.text.0, theme.text.1, theme.text.2, HOVER_ALPHA);
+        let alpha = if down { 0x36 } else { HOVER_ALPHA };
+        let c = Rgba(theme.text.0, theme.text.1, theme.text.2, alpha);
         if let Err(e) = self.visual.set_highlight(cell, HIGHLIGHT_RADIUS * s, c) {
             log::debug(&format!("taskbar hover failed: {e}"));
         }
@@ -940,7 +1102,7 @@ struct Look<'a> {
     side: Side,
     lens: Lens,
     hair: f32,
-    /// The icon size chosen (see `icon_scale`).
+    /// Button scale (see `icon_scale`).
     icons: f32,
     /// Its corners (DIP): square while it lies flat.
     radius: f32,
@@ -1018,7 +1180,7 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
         clock(p, cell, theme, now);
     }
     if let Some(cell) = parts.desktop.filter(|_| scene.desktop_line) {
-        p.round_rect(desktop_mark(cell, side), 1.0, faint);
+        p.round_rect(desktop_mark(to_the_end(cell), side), 1.0, faint);
     }
 }
 
@@ -1047,11 +1209,12 @@ fn task(p: &mut Painter, cell: RectF, t: &TaskCell, accent: Rgba, look: &Look) {
     if let Some(c) = back {
         p.round_rect(highlight_rect(cell, side, zoom), HIGHLIGHT_RADIUS * zoom, c);
     }
-    let icon = centred(cell, ICON * zoom);
+    let growth = zoom / look.icons;
+    let icon = app_artwork(cell, look.side, zoom, growth, t.icon_dip);
     match (&t.icon, &t.large) {
-        (_, Some(large)) if zoom >= ZOOM_MIN => p.scaled_image(large, icon),
-        (Some(bmp), _) => p.crisp_image(bmp, icon),
-        (None, _) => p.icon(GLYPH_APP, icon, ICON * 0.8 * zoom, theme.subtext),
+        (_, Some(large)) if growth >= ZOOM_MIN => p.scaled_image(large, icon),
+        (Some(bmp), _) => p.scaled_image(bmp, icon),
+        (None, _) => p.icon(GLYPH_APP, icon, icon.w * 0.8, theme.subtext),
     }
     if let Some(n) = &t.badge {
         let st = TextStyle { size: BADGE_TEXT, weight: 700, color: Rgba(0xFF, 0xFF, 0xFF, 0xFF), align: Align::Center, ..TextStyle::default() };
@@ -1064,6 +1227,12 @@ fn task(p: &mut Painter, cell: RectF, t: &TaskCell, accent: Rgba, look: &Look) {
         let pill = pill_rect(cell, side, t.active, zoom);
         p.round_rect(pill, PILL_THICK / 2.0, c);
     }
+}
+
+/// Only the artwork changes. Leave space between the image and the running indicator.
+fn app_artwork(cell: RectF, side: Side, zoom: f32, growth: f32, dip: f32) -> RectF {
+    let room = (highlight_rect(cell, side, zoom).w - 2.0).max(0.0);
+    centred(cell, (dip * growth).min(room))
 }
 
 /// A badge with text `w` wide, on the top right corner of `icon`.
@@ -1242,6 +1411,18 @@ mod tests {
     use super::*;
 
     const MIC_TEST_ACCENT: Rgba = Rgba(1, 2, 3, 0xFF);
+
+    #[test]
+    fn desktop_line_is_centred_on_the_highlight_including_end_padding() {
+        for side in [Side::Bottom, Side::Left] {
+            let parts = layout_dock(54.0, 1536.0, side.is_vertical(), Contents { desktop: true, ..Contents::default() }, BUTTON_W);
+            let mark = desktop_mark(to_the_end(parts.desktop.unwrap()), side);
+            let cell = hits_of(&parts).into_iter().find(|(_, h)| *h == BarHit::Desktop).unwrap().0;
+            let block = wide_highlight(cell, side, 38.0);
+            assert!((mark.x + mark.w / 2.0 - (block.x + block.w / 2.0)).abs() < 0.001);
+            assert!((mark.y + mark.h / 2.0 - (block.y + block.h / 2.0)).abs() < 0.001);
+        }
+    }
 
     #[test]
     fn the_network_button_shows_its_signal() {
@@ -1464,6 +1645,64 @@ mod tests {
     }
 
     #[test]
+    fn artwork_changes_size_inside_the_same_button() {
+        let cell = RectF { x: 0.0, y: 0.0, w: 48.0, h: 44.0 };
+        for size in [12.0, 20.0, 26.0, 30.0] {
+            let r = app_artwork(cell, Side::Bottom, 1.2, 1.0, size);
+            assert_eq!(r, centred(cell, size));
+            assert!(r.y + r.h < pill_rect(cell, Side::Bottom, true, 1.2).y);
+        }
+        let small = RectF { h: 32.0, ..cell };
+        assert_eq!(app_artwork(small, Side::Bottom, 1.0, 1.0, 32.0).w, 22.0);
+    }
+
+    #[test]
+    fn bottom_indicators_stay_aligned_and_clear_of_the_icon() {
+        let cell = RectF { x: 0.0, y: 0.0, w: 48.0, h: 44.0 };
+        let y = pill_rect(cell, Side::Bottom, true, 1.2).y;
+        assert_eq!(y, pill_rect(cell, Side::Bottom, false, 1.2).y);
+        assert!((y - 39.9).abs() < 0.001);
+        let small = RectF { h: 32.0, ..cell };
+        assert!(pill_rect(small, Side::Bottom, true, 1.0).y >= 28.0);
+    }
+
+    #[test]
+    fn the_handle_hugs_the_bottom_of_each_screen_at_its_own_scale() {
+        let screen = RectI { left: -1920, top: 100, right: 0, bottom: 1180 };
+        let dock = RectI { left: -1352, top: 1110, right: -567, bottom: 1169 };
+        assert_eq!(bottom_handle(screen, dock, 1.0, 0), RectI { top: 1174, bottom: 1180, ..dock });
+        assert_eq!(bottom_handle(screen, dock, 1.5, 0), RectI { top: 1171, bottom: 1180, ..dock });
+        assert_eq!(bottom_handle(screen, screen, 1.0, 0), RectI { top: 1174, ..screen });
+    }
+
+    #[test]
+    fn folding_a_notch_keeps_the_straight_sides_aligned_at_every_scale() {
+        let screen = RectI { left: 0, top: 0, right: 1720, bottom: 1080 };
+        let dock = RectI { left: 489, top: 1026, right: 1230, bottom: 1080 };
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let shoulder = (whole_px_dip(SHOULDER, scale) * scale).round() as i32;
+            let handle = bottom_handle(screen, dock, scale, shoulder);
+            assert_eq!(handle.width(), dock.width() - 2 * shoulder);
+            assert_eq!(handle.left + handle.right, dock.left + dock.right);
+            assert_eq!(offset_in(handle, dock).x, shoulder as f32);
+        }
+    }
+
+    #[test]
+    fn folding_reaches_the_same_strip_without_moving_the_window_origin() {
+        let screen = RectI { left: 0, top: 0, right: 1720, bottom: 1080 };
+        for gap in [0, 11] {
+            let dock = RectI { left: 467, top: 1026 - gap, right: 1252, bottom: 1080 - gap };
+            let handle = bottom_handle(screen, dock, 1.0, 0);
+            let window = dock.union(&handle);
+            assert_eq!(offset_in(dock, window), ZERO);
+            assert_eq!(offset_in(handle, window).y + size_of_rect(handle).y, window.height() as f32);
+            assert_eq!(handle.width(), dock.width());
+            assert_eq!(handle.height(), 6);
+        }
+    }
+
+    #[test]
     fn a_cell_maps_to_screen_pixels_from_the_window_corner() {
         let win = RectI { left: 10, top: 447, right: 70, bottom: 633 };
         let cell = RectF { x: 0.0, y: 50.0, w: 48.0, h: 44.0 };
@@ -1494,6 +1733,7 @@ mod tests {
     fn picture(name: &str, h: f32, lens: impl Fn(f32) -> Lens) {
         use crate::ui::painter::shot;
         let app = |p: &mut Painter, glyph, c, (running, active), badge: Option<&str>| TaskCell {
+            icon_dip: ICON,
             icon: Some(shot::app_icon(p, 40, glyph, c)),
             large: Some(shot::app_icon(p, 80, glyph, c)),
             badge: badge.map(Into::into),

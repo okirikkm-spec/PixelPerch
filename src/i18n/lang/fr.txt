@@ -177,6 +177,8 @@ Hide in fullscreen	Masquer en plein écran
 Hide the dock	Masquer le dock
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	Masque la barre des tâches Windows quand activé. Clic droit sur le dock pour Afficher la barre des tâches Windows.
 Hold it down and drag	Maintenez enfoncé et faites glisser
+Hover speed	Vitesse de surbrillance
+How fast the highlight follows the pointer	Vitesse à laquelle la surbrillance suit le pointeur
 How fast the dock moves	Vitesse de déplacement du dock
 How large the app icons are	Taille des icônes d'application
 How long the pointer rests before it opens	Durée de survol avant l'ouverture
@@ -184,6 +186,8 @@ How long volume, caps lock… popups stay	Durée d'affichage des popups (volume,
 How quickly the island opens and closes	Vitesse d'ouverture et de fermeture de l'îlot
 How thick the dock is	Épaisseur du dock
 How thick the line is over maximised windows	Épaisseur de la ligne sur les fenêtres agrandies
+App button size	Taille des boutons
+Button width and highlight size	Largeur du bouton et taille de la surbrillance
 Icon size	Taille des icônes
 Icon zoom	Zoom des icônes
 Icons grow under the pointer	Les icônes grossissent sous le pointeur
@@ -718,3 +722,7 @@ Frequent	Fréquents
 Pinned	Épinglés
 Tray icons	Icônes de notification
 Hidden	Masqué
+Smooth tab switching	Changement d'onglet fluide
+Tabs fade and slide into each other instead of switching at once	Les onglets se fondent et glissent l'un dans l'autre au lieu de changer instantanément
+Tab switch time	Durée du changement d'onglet
+How long the change from one tab to another takes	Combien de temps prend le passage d'un onglet à l'autre

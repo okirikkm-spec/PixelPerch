@@ -177,6 +177,8 @@ Hide in fullscreen	전체 화면에서 숨기기
 Hide the dock	독 숨기기
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	켜져 있는 동안 Windows 작업 표시줄을 숨깁니다. 독을 마우스 오른쪽 단추로 클릭해 Windows 작업 표시줄 표시를 선택하세요.
 Hold it down and drag	누른 채로 끌어 놓으세요
+Hover speed	강조 표시 속도
+How fast the highlight follows the pointer	강조 표시가 포인터를 따라가는 속도
 How fast the dock moves	독이 움직이는 속도
 How large the app icons are	앱 아이콘 크기
 How long the pointer rests before it opens	열리기 전 포인터를 올려 둘 시간
@@ -184,6 +186,8 @@ How long volume, caps lock… popups stay	볼륨, Caps Lock… 팝업이 표시�
 How quickly the island opens and closes	아일랜드가 열리고 닫히는 속도
 How thick the dock is	독 두께
 How thick the line is over maximised windows	최대화된 창 위에 표시되는 선의 두께
+App button size	앱 버튼 크기
+Button width and highlight size	버튼 너비와 강조 표시 크기
 Icon size	아이콘 크기
 Icon zoom	아이콘 확대
 Icons grow under the pointer	포인터 아래의 아이콘이 커집니다
@@ -718,3 +722,7 @@ Frequent	자주 사용
 Pinned	고정됨
 Tray icons	트레이 아이콘
 Hidden	숨김
+Smooth tab switching	부드러운 탭 전환
+Tabs fade and slide into each other instead of switching at once	탭이 즉시 바뀌지 않고 서로 페이드 및 슬라이드되며 전환됩니다
+Tab switch time	탭 전환 시간
+How long the change from one tab to another takes	한 탭에서 다른 탭으로 바뀌는 데 걸리는 시간

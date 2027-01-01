@@ -39,6 +39,7 @@ mod tip;
 pub mod tray;
 mod traybar;
 mod tuck;
+mod task_view;
 pub mod watchdog;
 pub mod winwatch;
 pub mod workarea;
@@ -115,6 +116,8 @@ const NET_MS: u32 = 1000;
 const TIMER_NET_LIVE: usize = 16;
 /// On the "^" flyout: looks whether an icon's menu is still open.
 const TIMER_TRAY_MENU: usize = 17;
+const TIMER_FOLD: usize = 18;
+const TIMER_GHUB: usize = 19;
 const LANG_MS: u32 = 300;
 const DEAD_MS: u32 = 1000;
 /// How many looks: a big app can take a few seconds to end.
@@ -293,6 +296,8 @@ struct Host {
     tasks: TaskList,
     /// The window in front when last looked at.
     front: Option<isize>,
+    task_view: bool,
+    view_action: Option<task_view::Pending>,
     /// The app a language picked on the dock goes to.
     lang_target: isize,
     /// The bar (raw HWND) the shell hook reports to.
@@ -301,9 +306,9 @@ struct Host {
     flyout: Option<buttons::OpenFlyout>,
     /// The last flyout to close, which bar it was on, and when (ms since boot).
     last_close: Option<(flyout::FlyoutKind, usize, u64)>,
-    /// When a right click went to an icon in the "^" flyout (ms since boot):
-    /// its menu is coming.
-    tray_menu: Option<u64>,
+    /// Time and process of the tray icon that may have opened a menu.
+    tray_menu: Option<(u64, u32)>,
+    tray_away: Option<u64>,
     /// Closed flyouts still fading out.
     fading: Vec<flyout::Flyout>,
     /// Receives apps' tray icons while ours replaces Windows' bar.
@@ -387,7 +392,7 @@ fn sync_slot(slot: &mut Option<Host>, cfg: &Config, dev: &RenderDevice, tx: &Eve
         let pins_changed = h.cfg.pinned != cfg.taskbar.pinned;
         h.cfg = cfg.taskbar.clone();
         PACE.with(|p| p.set(h.cfg.speed.pace()));
-        h.bars.iter_mut().for_each(|b| b.visual.set_pace(h.cfg.speed.pace()));
+        h.bars.iter_mut().for_each(|b| b.visual.set_dock_pace(&h.cfg));
         if pins_changed {
             h.load_pins();
         }
@@ -548,12 +553,15 @@ impl Host {
             power: Vec::new(),
             tasks: TaskList::new(),
             front: None,
+            task_view: false,
+            view_action: None,
             lang_target: 0,
             watching: None,
             icons: icons::IconCache::default(),
             flyout: None,
             last_close: None,
             tray_menu: None,
+            tray_away: None,
             fading: Vec::new(),
             tray: None,
             tray_view: traybar::TrayView::default(),
@@ -599,6 +607,9 @@ impl Host {
         h.arm_clock();
         h.arm_live_speed();
         h.watch_power();
+        if mode == Mode::Real {
+            task_view::start_lens();
+        }
         Some(h)
     }
 
@@ -933,6 +944,7 @@ impl Host {
         let wanted = geometry::wanted_monitors(&all, self.cfg.monitors);
         let ids: Vec<String> = self.bars.iter().map(|b| b.monitor.id.clone()).collect();
         let (create, remove) = geometry::reconcile(&ids, &wanted);
+        self.cancel_view_action();
         self.bars.retain(|b| !remove.contains(&b.monitor.id));
         for b in &mut self.bars {
             if let Some(m) = wanted.iter().find(|m| m.id == b.monitor.id) {
@@ -1191,6 +1203,33 @@ impl Host {
         }
     }
 
+    /// Share left-click handling between the real dock and its Task View mirror.
+    fn left_click(&mut self, i: usize, hit: Option<BarHit>, from_view: bool) {
+        self.tip.hide();
+        match hit {
+            Some(BarHit::Tray(k)) => self.click_tray(i, k, WM_LBUTTONUP),
+            Some(BarHit::Chevron) => self.toggle_overflow(i),
+            Some(h @ BarHit::Task(g)) => {
+                // Leaving Task View may have restored this very app. A selection
+                // should bring it forward, never minimise it again.
+                if from_view && let Some(group) = self.bar_groups(i).get(g)
+                    && let [only] = group.windows.as_slice()
+                {
+                    winwatch::activate(*only);
+                    return;
+                }
+                let anchor = self.bars[i].part_on_screen(h);
+                self.click_task(i, g, anchor);
+            }
+            Some(BarHit::More) => self.more_menu(i),
+            Some(BarHit::Lang) => self.lang_menu(i),
+            Some(BarHit::Net) => self.toggle_speed(i),
+            Some(BarHit::Search) if !from_view && self.search_was_open => winwatch::close_search(),
+            Some(h) => click(h, &self.tx, self.cfg.battery, !from_view && self.quick_was_open),
+            None => {}
+        }
+    }
+
     fn on_message(&mut self, hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
         if self.flyout.as_ref().is_some_and(|f| f.flyout.hwnd == hwnd) {
             return self.on_flyout(msg, wp, lp);
@@ -1218,6 +1257,9 @@ impl Host {
             WM_TIMER if wp.0 == peekbar::TIMER_PEEK => self.on_peek_timer(i),
             WM_TIMER if wp.0 == peekbar::TIMER_AIM => self.on_aim_timer(i),
             WM_TIMER if wp.0 == TIMER_LENS => self.on_lens_timer(i),
+            task_view::LENS_CLICK => self.queue_view_action(i, wp, lp),
+            WM_TIMER if wp.0 == task_view::ACTION_TIMER => self.finish_view_action(i),
+            WM_TIMER if wp.0 == task_view::HOVER_TIMER => self.bars[i].update_view_pointer(&self.theme),
             WM_APP_NUMBER => self.on_number(wp.0, lp.0 != 0),
             WM_APP_PINS => self.on_windows_pins(),
             WM_APP_NET => self.on_net_changed(),
@@ -1231,7 +1273,13 @@ impl Host {
             WM_TIMER if wp.0 == TIMER_LOOK => self.on_look_timer(hwnd),
             WM_TIMER if wp.0 == TIMER_EXPLORER => self.on_explorer_timer(hwnd),
             WM_TIMER if wp.0 == TIMER_DEAD => self.on_dead_timer(hwnd),
-            WM_TIMER if wp.0 == TIMER_LANG_WATCH => self.refresh_lang(),
+            WM_TIMER if wp.0 == TIMER_LANG_WATCH => {
+                self.refresh_lang();
+                // Task View may be cloaked without a foreground change.
+                if task_view::active() != self.task_view {
+                    self.refresh_hiding();
+                }
+            }
             WM_TIMER if wp.0 == TIMER_LANG => {
                 unsafe {
                     let _ = KillTimer(Some(hwnd), TIMER_LANG);
@@ -1244,12 +1292,19 @@ impl Host {
                 }
                 self.keep_space();
             }
+            WM_TIMER if wp.0 == TIMER_GHUB => self.check_ghub_menu(i),
+            WM_TIMER if wp.0 == TIMER_FOLD => {
+                if let Err(e) = self.bars[i].finish_fold() {
+                    log::debug(&format!("dock fold failed: {e}"));
+                }
+            }
             WM_TIMER if wp.0 == tuck::TIMER_EDGE => self.on_edge_timer(i),
             WM_TIMER if wp.0 == tuck::TIMER_AWAY => self.on_away_timer(i),
             WM_MOUSEMOVE if self.bars[i].hiding.place() != Place::Out => self.on_edge_touch(i),
             // Clicks on the edge aren't clicks on the tucked dock's buttons.
             WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_MBUTTONUP | WM_RBUTTONUP if self.bars[i].hiding.place() != Place::Out => {}
             WM_LBUTTONDOWN => {
+                self.cancel_view_action();
                 let (x, y) = point(lp);
                 self.quick_was_open = matches!(self.bars[i].hit(x, y), Some(BarHit::Battery | BarHit::Quick | BarHit::Sound)) && quick::is_open();
                 self.search_was_open = self.bars[i].hit(x, y) == Some(BarHit::Search) && winwatch::search_is_open();
@@ -1277,22 +1332,8 @@ impl Host {
                 }
             }
             WM_LBUTTONUP => {
-                self.tip.hide();
                 let (x, y) = point(lp);
-                match self.bars[i].hit(x, y) {
-                    Some(BarHit::Tray(k)) => self.click_tray(i, k, msg),
-                    Some(BarHit::Chevron) => self.toggle_overflow(i),
-                    Some(h @ BarHit::Task(g)) => {
-                        let anchor = self.bars[i].part_on_screen(h);
-                        self.click_task(i, g, anchor);
-                    }
-                    Some(BarHit::More) => self.more_menu(i),
-                    Some(BarHit::Lang) => self.lang_menu(i),
-                    Some(BarHit::Net) => self.toggle_speed(i),
-                    Some(BarHit::Search) if self.search_was_open => winwatch::close_search(),
-                    Some(h) => click(h, &self.tx, self.cfg.battery, self.quick_was_open),
-                    None => {}
-                }
+                self.left_click(i, self.bars[i].hit(x, y), false);
             }
             WM_MBUTTONUP => {
                 let (x, y) = point(lp);
@@ -1475,7 +1516,7 @@ mod tests {
 
     #[test]
     fn the_dock_timers_never_share_an_id() {
-        let ids = [TIMER_CLOCK, TIMER_FADE, TIMER_EXPLORER, TIMER_LENS, TIMER_LOOK, TIMER_SPACE, TIMER_DEAD, TIMER_LANG, TIMER_NET, TIMER_LANG_WATCH, TIMER_NET_LIVE];
+        let ids = [TIMER_CLOCK, TIMER_FADE, TIMER_EXPLORER, TIMER_LENS, TIMER_LOOK, TIMER_SPACE, TIMER_DEAD, TIMER_LANG, TIMER_NET, TIMER_LANG_WATCH, TIMER_NET_LIVE, TIMER_TRAY_MENU, TIMER_FOLD, TIMER_GHUB];
         let mut seen = std::collections::HashSet::new();
         assert!(ids.iter().all(|i| seen.insert(*i)), "{ids:?}");
         // Win+Space changes it without a reliable word from Windows (#37),

@@ -201,6 +201,8 @@ Hide in fullscreen	הסתר במסך מלא
 Hide the dock	הסתר את תחנת העגינה
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	מסתיר את שורת המשימות של Windows. לחיצה ימנית על תחנת העגינה מציגה אותה.
 Hold it down and drag	החזק לחוץ וגרור
+Hover speed	מהירות ההדגשה
+How fast the highlight follows the pointer	באיזו מהירות ההדגשה עוקבת אחרי הסמן
 How fast the dock moves	באיזו מהירות תחנת העגינה זזה
 How large the app icons are	גודל סמלי היישומים
 How long the pointer rests before it opens	כמה זמן המצביע צריך להישאר לפני שהאי נפתח
@@ -208,6 +210,8 @@ How long volume, caps lock… popups stay	כמה זמן נשארים חלונו�
 How quickly the island opens and closes	באיזו מהירות האי נפתח ונסגר
 How thick the dock is	עובי תחנת העגינה
 How thick the line is over maximised windows	עובי הקו מעל חלונות מוגדלים
+App button size	גודל לחצן היישום
+Button width and highlight size	רוחב הלחצן וגודל ההדגשה
 Icon size	גודל סמלים
 Icon zoom	הגדלת סמלים
 Icons grow under the pointer	סמלים גדלים מתחת למצביע
@@ -719,3 +723,7 @@ under 1 min	פחות מדקה
 {}d	{} ימ'
 {}h	{} שע'
 {}m	{} דק'
+Smooth tab switching	מעבר לשוניות חלק
+Tabs fade and slide into each other instead of switching at once	הלשוניות עוברות זו לזו בדהייה והחלקה במקום להחליף בבת אחת
+Tab switch time	זמן מעבר בין לשוניות
+How long the change from one tab to another takes	כמה זמן נמשך המעבר מלשונית אחת לאחרת

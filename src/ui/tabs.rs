@@ -54,7 +54,7 @@ pub fn draw_update(p: &mut Painter, full: RectF, tabs: usize, hits: &mut Vec<Hit
     hits.push(HitRegion { rect: r, action: Action::Update, drag: false });
 }
 
-const SLIDE_MS: u64 = 180;
+pub const SLIDE_MS: u64 = 220;
 
 /// Position in tab slots, so the marker follows the row at any width.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,24 +71,24 @@ impl Marker {
 
 #[derive(Default)]
 pub struct TabSlide {
-    slide: Option<(Marker, usize, u64)>,
+    slide: Option<(Marker, usize, u64, u32)>,
 }
 
 impl TabSlide {
-    pub fn start(&mut self, old: usize, new: usize, now: u64) {
+    pub fn start(&mut self, old: usize, new: usize, now: u64, duration_ms: u32) {
         // A second wheel step can arrive before the first one finishes.
         let from = self.frame(now).unwrap_or_else(|| Marker::resting(old));
-        self.slide = Some((from, new, now));
+        self.slide = Some((from, new, now, duration_ms.max(1)));
     }
 
     pub fn frame(&mut self, now: u64) -> Option<Marker> {
-        let (from, to, start) = self.slide?;
+        let (from, to, start, duration_ms) = self.slide?;
         let elapsed = now.saturating_sub(start);
-        if elapsed >= SLIDE_MS {
+        if elapsed >= duration_ms as u64 {
             self.slide = None;
             return None;
         }
-        let t = elapsed as f32 / SLIDE_MS as f32;
+        let t = elapsed as f32 / duration_ms as f32;
         let ease = t * t * (3.0 - 2.0 * t);
         let slot = from.slot + (to as f32 - from.slot) * ease;
         let stretch = (4.0 * t * (1.0 - t)).max(from.stretch * (1.0 - ease));
@@ -98,6 +98,12 @@ impl TabSlide {
     pub fn running(&self) -> bool {
         self.slide.is_some()
     }
+}
+
+/// The room below the tab row where the active tab draws.
+pub fn panel_area(full: RectF) -> RectF {
+    // The same room at the sides and below (#22).
+    RectF { x: full.x + PANEL_INSET, y: full.y + TAB_ROW_HEIGHT + 6.0, w: full.w - 2.0 * PANEL_INSET, h: full.h - TAB_ROW_HEIGHT - 6.0 - PANEL_INSET }
 }
 
 /// Draws tab icons centred in the top row (the active one bright with a dot
@@ -125,8 +131,7 @@ pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelI
         hits.push(HitRegion { rect: r, action: Action::SelectTab(id), drag: false });
         x += step;
     }
-    // The same room at the sides and below (#22).
-    RectF { x: full.x + PANEL_INSET, y: full.y + TAB_ROW_HEIGHT + 6.0, w: full.w - 2.0 * PANEL_INSET, h: full.h - TAB_ROW_HEIGHT - 6.0 - PANEL_INSET }
+    panel_area(full)
 }
 
 /// One wheel notch (Windows' WHEEL_DELTA).
@@ -154,6 +159,29 @@ impl TabWheel {
     }
 }
 
+/// A tilted wheel can send several messages before the finger lets go.
+#[derive(Default)]
+pub struct TiltWheel {
+    wheel: TabWheel,
+    last: Option<(i32, std::time::Instant)>,
+}
+
+impl TiltWheel {
+    pub fn turn(&mut self, delta: i32, now: std::time::Instant) -> i32 {
+        if let Some((dir, at)) = self.last {
+            if dir == delta.signum() && now.duration_since(at).as_millis() < 200 {
+                return 0;
+            }
+        }
+        let step = self.wheel.turn(delta).signum();
+        if step != 0 {
+            self.wheel.acc = 0;
+            self.last = Some((step, now));
+        }
+        step
+    }
+}
+
 /// The tab `step` away from `active` among `count`, stopping at the ends.
 pub fn step_tab(active: usize, count: usize, step: i32) -> usize {
     (active as i64 + step as i64).clamp(0, count.saturating_sub(1) as i64) as usize
@@ -164,9 +192,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tilt_repeats_once_per_interval_and_reverses_immediately() {
+        let mut w = TiltWheel::default();
+        let start = std::time::Instant::now();
+        let at = |ms| start + std::time::Duration::from_millis(ms);
+        assert_eq!(w.turn(240, start), 1);
+        assert_eq!(w.turn(120, at(55)), 0);
+        assert_eq!(w.turn(120, at(199)), 0);
+        assert_eq!(w.turn(120, at(200)), 1);
+        assert_eq!(w.turn(-120, at(260)), -1);
+        assert_eq!(w.turn(-120, at(300)), 0);
+        assert_eq!(w.turn(-60, at(510)), 0);
+        assert_eq!(w.turn(-60, at(520)), -1);
+    }
+
+    #[test]
     fn the_marker_stretches_then_returns_to_rest() {
         let mut slide = TabSlide::default();
-        slide.start(1, 5, 100);
+        slide.start(1, 5, 100, SLIDE_MS as u32);
         assert_eq!(slide.frame(100), Some(Marker::resting(1)));
         assert_eq!(slide.frame(100 + SLIDE_MS / 2), Some(Marker { slot: 3.0, stretch: 1.0 }));
         assert_eq!(slide.frame(100 + SLIDE_MS), None);
@@ -176,12 +219,21 @@ mod tests {
     #[test]
     fn a_quick_reversal_starts_where_the_marker_is() {
         let mut slide = TabSlide::default();
-        slide.start(0, 4, 0);
+        slide.start(0, 4, 0, SLIDE_MS as u32);
         let now = SLIDE_MS / 2;
         let before = slide.frame(now);
-        slide.start(4, 0, now);
+        slide.start(4, 0, now, SLIDE_MS as u32);
         assert_eq!(slide.frame(now), before);
         assert_eq!(slide.frame(now + SLIDE_MS / 2).unwrap().slot, 1.0);
+    }
+
+    #[test]
+    fn a_switch_can_take_any_duration() {
+        let mut slide = TabSlide::default();
+        slide.start(0, 2, 0, 400);
+        assert_eq!(slide.frame(200), Some(Marker { slot: 1.0, stretch: 1.0 }));
+        assert!(slide.frame(399).is_some());
+        assert_eq!(slide.frame(400), None);
     }
 
     #[test]
