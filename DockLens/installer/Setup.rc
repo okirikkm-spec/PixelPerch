@@ -5,8 +5,8 @@
 103 RCDATA "dist\\PixelPerch-WinTab\\files\\PixelPerch-Setup.exe"
 104 RCDATA "dist\\PixelPerch-WinTab\\files\\PixelPerchDockLens.exe"
 1 VERSIONINFO
-FILEVERSION 1,3,0,2
-PRODUCTVERSION 1,3,0,2
+FILEVERSION 1,3,0,3
+PRODUCTVERSION 1,3,0,3
 FILETYPE VFT_APP
 BEGIN
   BLOCK "StringFileInfo"
@@ -15,9 +15,9 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "PixelPerch with Win+Tab (unofficial fork) setup"
       VALUE "CompanyName", "PixelPerch fork (unofficial)"
-      VALUE "FileVersion", "1.3.0-fork.2"
+      VALUE "FileVersion", "1.3.0-fork.3"
       VALUE "ProductName", "PixelPerch (unofficial fork)"
-      VALUE "ProductVersion", "1.3.0-fork.2"
+      VALUE "ProductVersion", "1.3.0-fork.3"
       VALUE "OriginalFilename", "PixelPerch-WinTab-Setup.exe"
     END
   END
