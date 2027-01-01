@@ -59,15 +59,23 @@ void problem(const char* what) {
     (void)getchar();
 }
 
+// Ctrl+C is Install.ps1's to answer. When the window is closed Windows ends it,
+// and this process too once this returns: the folder is cleared away meanwhile.
+BOOL WINAPI onConsole(DWORD event) {
+    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT) Sleep(10000);
+    return TRUE;
+}
+
 int run(const std::wstring& dir) {
     wchar_t sys[MAX_PATH] = {};
     if (!GetSystemDirectoryW(sys, ARRAYSIZE(sys))) return 1;
     std::wstring ps = std::wstring(sys) + L"\\WindowsPowerShell\\v1.0\\powershell.exe";
     std::wstring line = L"\"" + ps + L"\" -NoProfile -ExecutionPolicy Bypass -File \"" + dir + L"\\Install.ps1\"";
+    // Not started in `dir`: PixelPerch would inherit that, and keep it in use.
     STARTUPINFOW start{};
     start.cb = sizeof start;
     PROCESS_INFORMATION child{};
-    if (!CreateProcessW(ps.c_str(), line.data(), nullptr, nullptr, TRUE, 0, nullptr, dir.c_str(), &start, &child)) return 1;
+    if (!CreateProcessW(ps.c_str(), line.data(), nullptr, nullptr, TRUE, 0, nullptr, sys, &start, &child)) return 1;
     WaitForSingleObject(child.hProcess, INFINITE);
     DWORD code = 1;
     GetExitCodeProcess(child.hProcess, &code);
@@ -80,6 +88,7 @@ int run(const std::wstring& dir) {
 int wmain() {
     // The downloads folder may hold anybody's DLLs.
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+    SetConsoleCtrlHandler(onConsole, TRUE);
     SetConsoleTitleW(L"PixelPerch + Win+Tab (unofficial)");
     std::wstring dir = newFolder();
     HANDLE held[ARRAYSIZE(parts)] = {};
@@ -98,6 +107,8 @@ int wmain() {
     for (HANDLE h : held) if (h) CloseHandle(h);
     if (!dir.empty()) {
         for (const Part& p : parts) DeleteFileW((dir + L"\\" + p.name).c_str());
+        // PixelPerch-Setup.exe makes an empty one beside itself.
+        RemoveDirectoryW((dir + L"\\data").c_str());
         RemoveDirectoryW(dir.c_str());
     }
     return code;
