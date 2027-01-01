@@ -6,7 +6,7 @@ tray above them and passes clicks on to PixelPerch. Holding Ctrl and the middle
 mouse button enlarges the part of the dock under the pointer.
 
 PixelPerch works without it, only its dock isn't shown above Win+Tab then. The
-archive in the [releases](../../../releases) installs both.
+setup in the [releases](../../../releases) installs both.
 
 ## Build
 
@@ -42,7 +42,8 @@ Dock Lens" in Installed apps) takes exactly that certificate away again.
 
 `installer\test.ps1` tries all of this in folders and a certificate store of its
 own, without changing what the PC trusts. `installer\make-zip.ps1` packs the
-archive.
+archive, and the same as one file: `Setup.cpp` unpacks it into a new temporary
+folder, keeps the files from being changed, and runs `Install.ps1`.
 
 Dock Lens passes clicks only to the PixelPerch in the folder where its setup put
 it for this user, and ends when PixelPerch does.

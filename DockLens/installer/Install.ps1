@@ -1,5 +1,5 @@
 ﻿# Sets PixelPerch up for this user, and Dock Lens, which shows its dock above
-# Win+Tab, for this PC. Started by Install.cmd; see README.txt.
+# Win+Tab, for this PC. Started by Install.cmd or Setup.cpp; see README.txt.
 $ErrorActionPreference = 'Stop'
 $env:PSModulePath = [Environment]::SystemDirectory + '\WindowsPowerShell\v1.0\Modules'
 $PS = [Environment]::SystemDirectory + '\WindowsPowerShell\v1.0\powershell.exe'
@@ -80,7 +80,7 @@ function Invoke-Install([string]$here) {
     }
     if (!(Test-Files $here)) { return 20 }
     if (!(Test-User)) {
-        Say 'Откройте Install.cmd обычным двойным щелчком, не от имени другого администратора.' 'Open Install.cmd with a normal double click, not as another administrator.'; return 2
+        Say 'Откройте установщик обычным двойным щелчком, не от имени другого администратора.' 'Open the installer with a normal double click, not as another administrator.'; return 2
     }
     Say @'
 
@@ -103,7 +103,8 @@ PixelPerch с панелью поверх Win+Tab
 подписать им что-то ещё будет нельзя.
 
 Файлы не подписаны платным сертификатом: Windows или антивирус могут
-предупредить. Удалить всё: Uninstall.cmd или "Установленные приложения".
+предупредить. Удалить всё: Параметры Windows, "Установленные
+приложения", PixelPerch Dock Lens.
 '@ @'
 
 PixelPerch with its dock above Win+Tab
@@ -124,7 +125,8 @@ programs show above Win+Tab. The certificate is made here and signs one file;
 its key is then deleted at once, so nothing else can be signed with it.
 
 The files aren't signed with a paid certificate: Windows or an antivirus may
-warn. To remove everything: Uninstall.cmd, or "Installed apps".
+warn. To remove everything: Windows Settings, "Installed apps", PixelPerch
+Dock Lens.
 '@
     Say 'Если согласны, напишите "да" и нажмите Enter. Любой другой ответ отменяет установку.' 'If you agree, type "yes" and press Enter. Anything else cancels.'
     $answer = Read-Host
@@ -161,7 +163,7 @@ warn. To remove everything: Uninstall.cmd, or "Installed apps".
                 $undo = Start-Process $PS -Verb RunAs -Wait -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $lensDir 'DockLens.ps1')`" -Action Remove"
                 $undone = $undo.ExitCode -eq 0
             } catch { }
-            if (!$undone) { Say 'Dock Lens и сертификат ещё на месте: удалите их через Uninstall.cmd.' 'Dock Lens and its certificate are still there: remove them with Uninstall.cmd.' }
+            if (!$undone) { Say 'Dock Lens и сертификат ещё на месте: удалите их в "Установленных приложениях": PixelPerch Dock Lens.' 'Dock Lens and its certificate are still there: remove them in "Installed apps": PixelPerch Dock Lens.' }
         }
         return 4
     }

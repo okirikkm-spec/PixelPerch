@@ -1,4 +1,5 @@
-﻿# Builds Dock Lens and packs it with PixelPerch and the installer. Build
+﻿# Builds Dock Lens and packs it with PixelPerch and the installer: as an
+# archive, and as the one file PixelPerch-WinTab-Setup.exe beside it. Build
 # PixelPerch first (cargo build --release).
 #
 #   powershell -ExecutionPolicy Bypass -File DockLens\installer\make-zip.ps1
@@ -40,4 +41,12 @@ if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Force }
 Compress-Archive -LiteralPath $box -DestinationPath $Out
 $hash = (Get-FileHash -LiteralPath $Out -Algorithm SHA256).Hash.ToLower()
 [IO.File]::WriteAllText("$Out.sha256", "$hash  $(Split-Path $Out -Leaf)`n")
+$ErrorActionPreference = 'Continue'
+cmd /c "`"$(Join-Path $PSScriptRoot 'setup.cmd')`"" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'The setup file did not build' }
+$ErrorActionPreference = 'Stop'
+$one = Join-Path $root 'dist\PixelPerch-WinTab-Setup.exe'
+$sum = (Get-FileHash -LiteralPath $one -Algorithm SHA256).Hash.ToLower()
+[IO.File]::WriteAllText("$one.sha256", "$sum  $(Split-Path $one -Leaf)`n")
+"$one`n$((Get-Item -LiteralPath $one).Length) bytes`n$sum"
 "$Out`n$((Get-Item -LiteralPath $Out).Length) bytes`n$hash"

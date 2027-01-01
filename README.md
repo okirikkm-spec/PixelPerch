@@ -14,7 +14,7 @@
 **What is different** (based on version 1.3.0):
 
 - The dock works in Win+Tab and Alt+Tab, and its menus and the tray open there.
-  [Dock Lens](DockLens/README.md) does that; the archive installs it too.
+  [Dock Lens](DockLens/README.md) does that; the setup installs it too.
 - The Music tab's volume can be the PC's, the player's own in the mixer, or its
   own slider.
 - A time zone for the clocks, and a tab for the batteries of connected devices.
@@ -76,10 +76,13 @@ isn't.
 
 ### With the dock above Win+Tab
 
-1. Download `PixelPerch-WinTab.zip` from [Releases](../../releases) and unpack
-   all of it.
-2. Open `Install.cmd` with a double click, read what it will do, and type "yes"
-   if you agree. Windows then asks for an administrator.
+1. Download `PixelPerch-WinTab-Setup.exe` from [Releases](../../releases) and
+   open it with a double click.
+2. Read what it will do, and type "yes" if you agree. Windows then asks for an
+   administrator.
+
+`PixelPerch-WinTab.zip` is the same as an archive: unpack all of it and open
+`Install.cmd`.
 
 **What it changes in Windows.** Besides PixelPerch, it puts Dock Lens into
 `C:\Program Files` and **adds a certificate to this computer's trusted roots**:
@@ -95,7 +98,7 @@ paid certificate. To remove it, see [Uninstall](#uninstall).
 
 Without the dock above Win+Tab, and without that certificate:
 
-1. Open `files\PixelPerch-Setup.exe` from the same archive.
+1. Open `files\PixelPerch-Setup.exe` from `PixelPerch-WinTab.zip`.
 2. Windows may say "Windows protected your PC", because the file isn't signed
    with a paid certificate. Click **More info**, then **Run anyway**.
 3. Choose a folder if you want another one, and click **Install**.
@@ -278,8 +281,9 @@ open the newer exe. Your settings stay.
 
 ## Uninstall
 
-**Dock Lens** (the dock above Win+Tab) and its certificate: `Uninstall.cmd` from
-the archive, or **Windows Settings, Apps, Installed apps, PixelPerch Dock Lens**.
+**Dock Lens** (the dock above Win+Tab) and its certificate: **Windows
+Settings, Apps, Installed apps, PixelPerch Dock Lens**, or `Uninstall.cmd` from
+the archive.
 It then offers to remove PixelPerch too.
 
 **PixelPerch:** **Windows Settings, Apps, Installed apps, PixelPerch, Uninstall.** You can keep
