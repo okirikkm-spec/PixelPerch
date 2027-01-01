@@ -226,6 +226,8 @@ Keep password copies	Conserver les mots de passe copiés
 Keep pill	Garder la pilule
 Keep what you copy	Conserver ce que vous copiez
 Kept in the Tools tab	Conservé dans l'onglet Outils
+Time zone	Fuseau horaire
+Only the island and dock clocks change	Uniquement pour les horloges de l'île et du dock
 Language	Langue
 Language and region	Langue et région
 Last: {}	Dernier : {}

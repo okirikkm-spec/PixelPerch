@@ -251,6 +251,8 @@ Keep room for the island	שמור מקום לאי
 Keep what you copy	שמור את מה שאתה מעתיק
 Kept in the Tools tab	נשמר בכרטיסיית הכלים
 Keyboard language	שפת המקלדת
+Time zone	אזור זמן
+Only the island and dock clocks change	רק לשעונים באי ובסרגל
 Language	שפה
 Language and region	שפה ואזור
 Last: {}	אחרון: {}

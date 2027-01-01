@@ -226,6 +226,8 @@ Keep password copies	Сохранять скопированные пароли
 Keep pill	Оставить капсулу
 Keep what you copy	Сохранять скопированное
 Kept in the Tools tab	Сохранено на вкладке «Инструменты»
+Time zone	Часовой пояс
+Only the island and dock clocks change	Только для часов в верхней панели и на панели задач
 Language	Язык
 Language and region	Язык и регион
 Last: {}	Последнее: {}

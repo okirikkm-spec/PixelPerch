@@ -51,6 +51,7 @@ pub enum Control {
     Player,
     /// The languages as chips (`general.language`).
     Language,
+    ClockZone,
 }
 
 pub struct Row {
@@ -85,6 +86,7 @@ impl Control {
                 | Control::Updates
                 | Control::Calendars
                 | Control::Language
+                | Control::ClockZone
                 | Control::AiAssistants
                 | Control::AiAdd
                 | Control::Player
@@ -148,6 +150,7 @@ pub fn pages() -> Vec<Page> {
                     k!("Without it, right-click the island for Settings and Quit"),
                     toggle("general", "show_tray_icon", |c| c.general.show_tray_icon),
                 ),
+                row(k!("Time zone"), k!("Only the island and dock clocks change"), Control::ClockZone),
                 row(
                     k!("Screen"),
                     k!("Which monitor shows the island"),
@@ -690,7 +693,7 @@ mod tests {
 
     #[test]
     fn rows_are_grouped_into_cards() {
-        assert_eq!(cards_of("General"), [0..3, 3..8, 8..11, 11..12]);
+        assert_eq!(cards_of("General"), [0..3, 3..4, 4..9, 9..12, 12..13]);
         // The theme cards stand alone; sizes and corners each have their own card.
         assert_eq!(cards_of("Appearance"), [0..1, 1..5, 5..9, 9..12]);
         let behaviour = cards_of("Behaviour");

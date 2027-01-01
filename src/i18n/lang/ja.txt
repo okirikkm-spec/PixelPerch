@@ -226,6 +226,8 @@ Keep password copies	コピーしたパスワードを保持
 Keep pill	ピルのまま
 Keep what you copy	コピーした内容を保持
 Kept in the Tools tab	ツール タブに保存しました
+Time zone	タイムゾーン
+Only the island and dock clocks change	アイランドとドックの時計のみに適用
 Language	言語
 Language and region	言語と地域
 Last: {}	前回：{}

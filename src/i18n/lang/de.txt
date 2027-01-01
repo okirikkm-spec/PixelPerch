@@ -226,6 +226,8 @@ Keep password copies	Kopierte Kennwörter behalten
 Keep pill	Pille behalten
 Keep what you copy	Kopiertes behalten
 Kept in the Tools tab	Im Tab „Tools“ gespeichert
+Time zone	Zeitzone
+Only the island and dock clocks change	Nur für die Uhren der Insel und des Docks
 Language	Sprache
 Language and region	Sprache und Region
 Last: {}	Zuletzt: {}

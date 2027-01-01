@@ -226,6 +226,8 @@ Keep password copies	Guardar copias de contraseñas
 Keep pill	Mantener píldora
 Keep what you copy	Guardar lo que copias
 Kept in the Tools tab	Guardado en la pestaña Herramientas
+Time zone	Zona horaria
+Only the island and dock clocks change	Solo para los relojes de la isla y del dock
 Language	Idioma
 Language and region	Idioma y región
 Last: {}	Última: {}

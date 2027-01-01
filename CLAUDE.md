@@ -66,7 +66,9 @@ all, and put aside as `.bad` when it can't be read. Text is typed into a
 **Config.** `data\config.toml` next to the exe. Every key is optional, unknown
 keys are reported, and edits take effect at once (`config/watch.rs`). The
 Settings window only changes single keys in the text (`settings/edit.rs`), so
-comments and order stay.
+comments and order stay. The island and dock use general.clock_zone
+(a Windows time zone ID or "system"). The calendar and reminders stay on
+Windows time. src/clock_zone.rs only reads Windows time zone data.
 
 | Folder | What is in it |
 |---|---|

@@ -10,6 +10,7 @@ mod autostart;
 mod batteries;
 mod calendar;
 mod clipboard;
+mod clock_zone;
 mod controls;
 mod notes;
 mod notifications;

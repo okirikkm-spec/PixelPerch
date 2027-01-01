@@ -357,9 +357,9 @@ fn draw_indicator(p: &mut Painter, ind: &crate::panels::StripIndicator, slot: Re
 /// The closed island with nothing going on: the time, the day (or what is
 /// left of a running timer), and a dot for unread notifications.
 fn draw_idle(p: &mut Painter, area: RectF, theme: &crate::config::Theme, dot: Option<crate::panels::StripIndicator>, countdown: Option<String>) {
-    let time = clock::clock_text().0;
+    let (time, date) = clock::island_text();
     let soft_color = if countdown.is_some() { theme.accent } else { theme.subtext };
-    let day = countdown.unwrap_or_else(clock::day_text);
+    let day = countdown.unwrap_or(date);
     let bold = TextStyle { size: IDLE_TEXT, weight: 600, color: theme.text, ..TextStyle::default() };
     let soft = TextStyle { size: IDLE_TEXT, color: soft_color, ..TextStyle::default() };
     let mark = match &dot {
@@ -555,6 +555,7 @@ impl App {
         };
         app.resize_content()?;
         overlay::set_click_through(hwnd, true);
+        crate::clock_zone::apply(&app.cfg.current.general.clock_zone);
         taskbar::sync(&app.cfg.current, &app.dev, &app.tx);
         app.update_foreground_watch();
         app.presence = app.compute_presence();
@@ -1829,6 +1830,7 @@ impl App {
     }
 
     fn apply_config(&mut self) {
+        crate::clock_zone::apply(&self.cfg.current.general.clock_zone);
         // Settings may have switched it already; the words are drawn again below.
         if crate::i18n::apply(&self.cfg.current.general.language) {
             // Changed in the file: an open Settings window follows too.

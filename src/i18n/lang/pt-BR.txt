@@ -226,6 +226,8 @@ Keep password copies	Guardar cópias de senhas
 Keep pill	Manter pílula
 Keep what you copy	Guardar o que você copia
 Kept in the Tools tab	Guardado na guia Ferramentas
+Time zone	Fuso horário
+Only the island and dock clocks change	Somente para os relógios da ilha e do dock
 Language	Idioma
 Language and region	Idioma e região
 Last: {}	Última: {}

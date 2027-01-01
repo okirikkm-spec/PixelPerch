@@ -380,6 +380,7 @@ One moment
 Only icons on the buttons
 Only read: PixelPerch never changes your calendar.
 Only that screen's
+Only the island and dock clocks change
 Opacity
 Open
 Open Google Calendar's settings with the button below.
@@ -580,6 +581,7 @@ This is PixelPerch {}
 This is the newest
 This needs Microsoft Office or LibreOffice
 Thunderstorm
+Time zone
 Time's up
 Timer
 To drag out again anywhere

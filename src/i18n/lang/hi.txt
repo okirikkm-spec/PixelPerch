@@ -226,6 +226,8 @@ Keep password copies	पासवर्ड की कॉपी रखें
 Keep pill	कैप्सूल रखें
 Keep what you copy	कॉपी की गई चीज़ें रखें
 Kept in the Tools tab	टूल्स टैब में रखा गया
+Time zone	समय क्षेत्र
+Only the island and dock clocks change	केवल आइलैंड और डॉक की घड़ियों के लिए
 Language	भाषा
 Language and region	भाषा और क्षेत्र
 Last: {}	पिछला: {}

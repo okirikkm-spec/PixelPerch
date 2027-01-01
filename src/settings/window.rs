@@ -4,6 +4,8 @@
 //! written straight into config.toml, which the island already watches, so
 //! it applies live.
 
+mod zones;
+
 use std::cell::Cell;
 use std::ops::Range;
 use std::time::{Duration, Instant};
@@ -98,6 +100,10 @@ enum Hit {
     Toggle(&'static str, &'static str, bool),
     Choice(&'static str, &'static str, &'static str),
     Language(&'static str),
+    OpenZones,
+    CloseZones,
+    ClearZones,
+    SetZone(&'static str),
     Slider(usize, RectF),
     Panel(&'static str, bool),
     Theme(String),
@@ -145,6 +151,7 @@ struct View {
     page: usize,
     cfg: Config,
     scroll: f32,
+    picker: Option<zones::Picker>,
     /// Slider being dragged: (row index, track, value shown).
     drag: Option<(usize, RectF, f32)>,
     /// Whose steps "Your calendars" shows.
@@ -325,7 +332,7 @@ impl Win {
             content,
             surface,
             text: TextCache::default(),
-            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None },
+            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, picker: None, drag: None, provider: 0, apps_said: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None },
             hits: Vec::new(),
             finger: None,
             tracking: false,
@@ -409,6 +416,24 @@ impl Win {
                 }
             }
             WM_MOUSELEAVE => self.on_leave(),
+            windows::Win32::UI::WindowsAndMessaging::WM_CHAR if self.view.picker.is_some() => {
+                match char::from_u32(wparam.0 as u32) {
+                    Some('\x1b') => self.close_zones(),
+                    Some('\r') => {
+                        if let Some(p) = &self.view.picker && p.matches.len() == 1 {
+                            self.set_zone(&p.matches[0].key);
+                        }
+                    }
+                    Some(c) => {
+                        if let Some(p) = &mut self.view.picker {
+                            p.input(c);
+                            self.view.scroll = 0.0;
+                        }
+                    }
+                    None => {}
+                }
+                self.redraw();
+            }
             WM_MOUSEWHEEL => {
                 let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as f32;
                 self.view.scroll -= delta / 120.0 * WHEEL_STEP;
@@ -541,12 +566,36 @@ impl Win {
         self.hits.iter().rev().find(|(r, _)| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h).map(|(_, h)| h.clone())
     }
 
+    fn close_zones(&mut self) {
+        if let Some(p) = self.view.picker.take() {
+            self.view.scroll = p.prior_scroll;
+        }
+    }
+
+    fn set_zone(&mut self, key: &str) {
+        self.write("general", "clock_zone", &toml_string(key));
+        self.close_zones();
+    }
+
     fn on_down(&mut self, (x, y): (f32, f32)) {
         let Some(hit) = self.hit_at((x, y)) else {
             return;
         };
         match hit {
+            Hit::OpenZones => {
+                self.view.picker = Some(zones::Picker::new(self.view.scroll));
+                self.view.scroll = 0.0;
+            }
+            Hit::SetZone(key) => self.set_zone(key),
+            Hit::CloseZones => self.close_zones(),
+            Hit::ClearZones => {
+                if let Some(p) = &mut self.view.picker {
+                    *p = zones::Picker::new(p.prior_scroll);
+                    self.view.scroll = 0.0;
+                }
+            }
             Hit::Nav(i) => {
+                self.view.picker = None;
                 self.view.page = i;
                 self.view.scroll = 0.0;
                 self.view.apps_said = None;
@@ -758,8 +807,12 @@ impl View {
     /// Keeps the page's scroll within its content.
     fn clamp_scroll(&mut self) {
         let page = &self.pages[self.page];
-        let (_, rows) = stack(&self.row_heights(), &cards(&page.rows));
-        let total = Self::preview_room(page) + rows;
+        let total = if let Some(p) = &self.picker {
+            p.height()
+        } else {
+            let (_, rows) = stack(&self.row_heights(), &cards(&page.rows));
+            Self::preview_room(page) + rows
+        };
         let view_h = self.size.1 - TOP;
         self.scroll = self.scroll.clamp(0.0, (total - view_h + BOTTOM_ROOM).max(0.0));
     }
@@ -767,6 +820,10 @@ impl View {
     fn draw_page(&self, p: &mut Painter, area: RectF, hits: &mut Vec<(RectF, Hit)>) {
         let page = &self.pages[self.page];
         let (x, w) = (area.x + PAD, self.content_w());
+        if let Some(picker) = &self.picker {
+            self.draw_zones(p, picker, hits);
+            return;
+        }
         draw_head(p, page, x, w);
         let view = RectF { x: area.x, y: TOP, w: area.w, h: area.h - TOP };
         if self.scroll > 0.0 {
@@ -887,6 +944,7 @@ impl View {
             }
             Control::DataFolder => draw_data(p, &self.ptr, r, hits),
             Control::Updates => draw_updates(p, &self.ptr, r, &crate::update::status(), hits),
+            Control::ClockZone => self.draw_zone_control(p, r, hits),
             Control::Language => self.draw_languages(p, r, hits),
             Control::Calendars => {
                 let mut cal = Vec::new();
@@ -1114,6 +1172,7 @@ fn row_height(r: &Row, w: f32, cfg: &Config) -> f32 {
         Control::DataFolder => 150.0,
         Control::Updates => 112.0,
         Control::Calendars => calendars::height(feeds::feeds().len()),
+        Control::ClockZone => 106.0,
         Control::Language => language_height(w),
         _ if r.desc.is_empty() => ROW_H,
         _ => ROW_DESC_H,
@@ -1252,7 +1311,7 @@ mod tests {
     fn view(title: &str, ptr: Pointer) -> View {
         let pages = pages();
         let page = pages.iter().position(|p| p.title == title).expect("page");
-        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, ptr, size: (W, H), flip: None };
+        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, picker: None, drag: None, provider: 0, apps_said: None, ptr, size: (W, H), flip: None };
         v.clamp_scroll();
         v
     }
@@ -1304,6 +1363,22 @@ mod tests {
     /// Run with NP_SHOTS set to look at them.
     /// Long and non-Latin text in the Settings window. Run alone with NP_SHOTS
     /// set: it changes the app's language while it draws.
+    #[test]
+    #[ignore]
+    fn picture_clock_zones() {
+        use crate::i18n::{Lang, set};
+        set(Lang::Ru);
+        let mut v = view("General", Pointer::default());
+        let hits = drawn("zone-general", &v);
+        assert!(hits.iter().any(|(_, h)| matches!(h, Hit::OpenZones)));
+        let mut picker = zones::Picker::new(0.0);
+        for c in "моск".chars() { picker.input(c); }
+        v.picker = Some(picker);
+        let hits = drawn("zone-search", &v);
+        assert!(hits.iter().any(|(_, h)| matches!(h, Hit::SetZone("system"))));
+        set(Lang::En);
+    }
+
     #[test]
     #[ignore]
     fn picture_settings_languages() {

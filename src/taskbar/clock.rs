@@ -21,13 +21,14 @@ pub fn delay_now() -> u32 {
 
 /// (time, date) in the user's own formats, e.g. ("8:45 PM", "12/6/2026").
 pub fn clock_text() -> (String, String) {
-    (time_text(TIME_NOSECONDS), date_text())
+    let t = crate::clock_zone::now();
+    (time_text(&t, TIME_NOSECONDS), date_text(&t))
 }
 
 /// The narrow bar's clock, as Windows shows it there: ("8:45", "12/6").
 pub fn clock_text_short() -> (String, String) {
-    let year = unsafe { GetLocalTime() }.wYear;
-    (time_text(TIME_NOSECONDS | TIME_NOTIMEMARKER), strip_year(&date_text(), year))
+    let t = crate::clock_zone::now();
+    (time_text(&t, TIME_NOSECONDS | TIME_NOTIMEMARKER), strip_year(&date_text(&t), t.wYear))
 }
 
 /// A time of day (minutes from midnight) in the user's format.
@@ -39,30 +40,31 @@ pub fn time_of(minute: u16) -> String {
 }
 
 // A null locale name is LOCALE_NAME_USER_DEFAULT.
-fn time_text(flags: TIME_FORMAT_FLAGS) -> String {
+fn time_text(t: &SYSTEMTIME, flags: TIME_FORMAT_FLAGS) -> String {
     let mut buf = [0u16; 64];
-    let n = unsafe { GetTimeFormatEx(PCWSTR::null(), flags, None, PCWSTR::null(), Some(&mut buf)) };
+    let n = unsafe { GetTimeFormatEx(PCWSTR::null(), flags, Some(t), PCWSTR::null(), Some(&mut buf)) };
     wide_to_string(&buf, n)
 }
 
-fn date_text() -> String {
+fn date_text(t: &SYSTEMTIME) -> String {
     let mut buf = [0u16; 64];
-    let n = unsafe { GetDateFormatEx(PCWSTR::null(), DATE_SHORTDATE, None, PCWSTR::null(), Some(&mut buf), PCWSTR::null()) };
+    let n = unsafe { GetDateFormatEx(PCWSTR::null(), DATE_SHORTDATE, Some(t), PCWSTR::null(), Some(&mut buf), PCWSTR::null()) };
     wide_to_string(&buf, n)
 }
 
 /// Today in short, with its weekday ("Mon 7 Dec").
-pub fn day_text() -> String {
+pub fn island_text() -> (String, String) {
+    let t = crate::clock_zone::now();
     let mut buf = [0u16; 64];
-    let n = unsafe { GetDateFormatEx(PCWSTR::null(), ENUM_DATE_FORMATS_FLAGS(0), None, w!("ddd d MMM"), Some(&mut buf), PCWSTR::null()) };
-    wide_to_string(&buf, n)
+    let n = unsafe { GetDateFormatEx(PCWSTR::null(), ENUM_DATE_FORMATS_FLAGS(0), Some(&t), w!("ddd d MMM"), Some(&mut buf), PCWSTR::null()) };
+    (time_text(&t, TIME_NOSECONDS), wide_to_string(&buf, n))
 }
 
 /// Today in the user's long format ("Monday, December 7, 2026"), for the
 /// clock's tip.
 pub fn long_date() -> String {
     let mut buf = [0u16; 128];
-    let n = unsafe { GetDateFormatEx(PCWSTR::null(), DATE_LONGDATE, None, PCWSTR::null(), Some(&mut buf), PCWSTR::null()) };
+    let n = unsafe { GetDateFormatEx(PCWSTR::null(), DATE_LONGDATE, Some(&crate::clock_zone::now()), PCWSTR::null(), Some(&mut buf), PCWSTR::null()) };
     wide_to_string(&buf, n)
 }
 

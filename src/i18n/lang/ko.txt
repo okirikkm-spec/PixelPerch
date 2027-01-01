@@ -226,6 +226,8 @@ Keep password copies	복사한 암호 보관
 Keep pill	캡슐 유지
 Keep what you copy	복사한 항목 보관
 Kept in the Tools tab	도구 탭에 보관됨
+Time zone	시간대
+Only the island and dock clocks change	아일랜드와 독의 시계에만 적용됩니다
 Language	언어
 Language and region	언어 및 지역
 Last: {}	마지막: {}

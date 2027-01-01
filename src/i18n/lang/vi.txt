@@ -227,6 +227,8 @@ Keep password copies	Lưu các bản sao mật khẩu
 Keep pill	Giữ dạng con nhộng
 Keep what you copy	Lưu những gì bạn sao chép
 Kept in the Tools tab	Được lưu trong tab Công cụ
+Time zone	Múi giờ
+Only the island and dock clocks change	Chỉ áp dụng cho đồng hồ trên đảo và thanh dock
 Language	Ngôn ngữ
 Language and region	Ngôn ngữ & vùng
 Last: {}	Gần nhất: {}

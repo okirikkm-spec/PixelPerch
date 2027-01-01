@@ -236,6 +236,8 @@ Keep room for the island	Ada için yer ayır
 Keep what you copy	Kopyaladıklarınızı saklayın
 Kept in the Tools tab	Araçlar sekmesinde saklandı
 Keyboard language	Klavye dili
+Time zone	Saat dilimi
+Only the island and dock clocks change	Yalnızca ada ve dock saatleri için
 Language	Dil
 Language and region	Dil ve bölge
 Last: {}	Son çalan: {}
