@@ -136,7 +136,7 @@ fn slider(table: &'static str, key: &'static str, min: f32, max: f32, step: f32,
 }
 
 pub fn pages() -> Vec<Page> {
-    vec![
+    let mut all = vec![
         Page {
             title: k!("General"),
             glyph: '\u{E713}',
@@ -595,7 +595,14 @@ pub fn pages() -> Vec<Page> {
             ],
         },
         Page { title: k!("Data & about"), glyph: '\u{E946}', subtitle: k!("Where things are kept, and the version"), colour: Rgba(0xA0, 0x71, 0x4F, 0xFF), rows: vec![row(k!("Data folder"), k!("Settings and clipboard history live here"), Control::DataFolder), row(k!("Updates"), "", Control::Updates)] },
-    ]
+    ];
+    // Nothing to switch in a copy that never looks.
+    if !crate::update::ON && !crate::store::STORE {
+        for page in &mut all {
+            page.rows.retain(|r| !matches!(r.control, Control::Toggle { table: "general", key: "updates", .. }));
+        }
+    }
+    all
 }
 
 /// The `panels` list after switching `name` on or off; switched-on tabs go
@@ -707,7 +714,9 @@ mod tests {
 
     #[test]
     fn rows_are_grouped_into_cards() {
-        assert_eq!(cards_of("General"), [0..3, 3..4, 4..9, 9..12, 12..13]);
+        // One row fewer in a copy that never looks for updates.
+        let n = if crate::update::ON || crate::store::STORE { 3 } else { 2 };
+        assert_eq!(cards_of("General"), [0..n, n..n + 1, n + 1..n + 6, n + 6..n + 9, n + 9..n + 10]);
         // The theme cards stand alone; sizes and corners each have their own card.
         assert_eq!(cards_of("Appearance"), [0..1, 1..5, 5..9, 9..12]);
         let behaviour = cards_of("Behaviour");

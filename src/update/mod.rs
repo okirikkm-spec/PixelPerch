@@ -1,7 +1,8 @@
 //! Updates from the project's releases on GitHub: looked for every ten
 //! minutes, fetched, and put in place when the user says so. Nothing is run
 //! that isn't signed with the project's own key. The copy from the Microsoft
-//! Store does none of this: the Store updates it.
+//! Store does none of this: the Store updates it. Nor does this fork: the
+//! original's releases would replace it, so it looks nowhere (see `ON`).
 
 pub mod offer;
 
@@ -23,12 +24,12 @@ use offer::{Found, Offer};
 pub const PAGE: &str = "https://github.com/Rover1218/PixelPerch";
 /// Where people can support the project with a coffee or a monthly amount.
 pub const SPONSOR: &str = "https://github.com/sponsors/Rover1218";
-/// Where the newest release keeps its files. Set while building to try
-/// updates without GitHub.
-const FEED: &str = match option_env!("PIXELPERCH_FEED") {
-    Some(f) => f,
-    None => "https://github.com/Rover1218/PixelPerch/releases/latest/download/",
-};
+/// Where the newest release keeps its files. Only if set while building: this
+/// fork has no feed of its own, and the original's would put the original in
+/// its place.
+const FEED: Option<&str> = option_env!("PIXELPERCH_FEED");
+/// Whether this copy looks for updates at all.
+pub const ON: bool = !STORE && FEED.is_some();
 const SETUP: &str = "PixelPerch-Setup.exe";
 const EVERY: Duration = Duration::from_secs(10 * 60);
 /// After signing in, the network takes a moment.
@@ -58,7 +59,7 @@ fn folder() -> PathBuf {
 
 /// UI thread: starts looking, or only when asked to (`by_itself` off).
 pub fn sync(by_itself: bool, tx: &EventSender) {
-    if STORE {
+    if !ON {
         return;
     }
     TO_APP.set(Some(tx.clone()));
@@ -140,8 +141,9 @@ fn fetched(offer: &Offer) -> Option<Vec<u8>> {
 
 /// Looks at the newest release, and fetches its setup if it is newer.
 fn look(ready: &Option<Offer>) -> Result<Status, String> {
+    let feed = FEED.ok_or("this copy has no updates")?;
     let net = Net::new().map_err(|e| e.to_string())?;
-    let json = net.json(&format!("{FEED}update.json")).map_err(|e| e.to_string())?.ok_or("no release to be found")?;
+    let json = net.json(&format!("{feed}update.json")).map_err(|e| e.to_string())?.ok_or("no release to be found")?;
     let offer = match offer::read(json, offer::current()) {
         Found::Latest => return Ok(Status::Latest),
         Found::Refused => return Err("the release isn't signed by the project".into()),
@@ -150,7 +152,7 @@ fn look(ready: &Option<Offer>) -> Result<Status, String> {
     if ready.as_ref() == Some(&offer) && fetched(&offer).is_some() {
         return Ok(Status::Ready(offer));
     }
-    let file = net.bytes(&format!("{FEED}{SETUP}")).map_err(|e| e.to_string())?.ok_or("the release has no setup")?;
+    let file = net.bytes(&format!("{feed}{SETUP}")).map_err(|e| e.to_string())?.ok_or("the release has no setup")?;
     if !offer.matches(&file) {
         return Err("the setup isn't the one the release speaks of".into());
     }

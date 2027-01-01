@@ -1238,7 +1238,12 @@ fn draw_updates(p: &mut Painter, ptr: &Pointer, r: RectF, status: &Status, hits:
         None => version,
     };
     p.text(&line, RectF { x: r.x + INSET, y: r.y + 40.0, w: r.w - 2.0 * INSET, h: 18.0 }, &st);
-    draw_buttons(p, ptr, r.x + INSET, r.y + 68.0, [(label, hit), (tr("Project page"), Hit::Project), (tr("Support PixelPerch"), Hit::Support)], hits);
+    let about = [(tr("Project page"), Hit::Project), (tr("Support PixelPerch"), Hit::Support)];
+    if !crate::update::ON && !crate::store::STORE {
+        return draw_buttons(p, ptr, r.x + INSET, r.y + 68.0, about, hits);
+    }
+    let [page, support] = about;
+    draw_buttons(p, ptr, r.x + INSET, r.y + 68.0, [(label, hit), page, support], hits);
 }
 
 /// What a theme card says: the built-in ones in the current language,
