@@ -1,3 +1,19 @@
+> [!NOTE]
+> **This is a modified fork of [Rover1218/PixelPerch](https://github.com/Rover1218/PixelPerch),
+> not the original.** It is based on version 1.3.0. What is different:
+>
+> - The dock works in Win+Tab and Alt+Tab, and its menus and the tray open there
+>   (with [Dock Lens](DockLens/README.md), which comes as source only).
+> - The Music tab's volume can be the PC's, the player's own in the mixer, or its
+>   own slider.
+> - A time zone for the clocks, and a tab for the batteries of connected devices.
+> - **Updates from the original are switched off**, because they would replace
+>   this version. New versions have to be downloaded by hand.
+>
+> The ready-made exe is in [this fork's Releases](../../releases). Both versions
+> use the same folder and settings, so installing one replaces the other. The
+> Microsoft Store has only the original.
+
 <div align="center">
 
 <img src="package/content/Assets/logo.png" width="88" alt="PixelPerch's logo">
@@ -6,26 +22,10 @@
 
 **A Dynamic Island and a glass dock for Windows 11. One small file, written in Rust.**
 
-[![Latest release](https://img.shields.io/github/v/release/Rover1218/PixelPerch)](https://github.com/Rover1218/PixelPerch/releases/latest)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 ![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
 
-<a href="https://apps.microsoft.com/detail/9P2959VB9726"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="220" alt="Get it from Microsoft"></a>
-
-### [⬇ Download PixelPerch-Setup.exe](https://github.com/Rover1218/PixelPerch/releases/latest/download/PixelPerch-Setup.exe)
-
-> **PixelPerch 1.3.0 is the most stable version so far**, and the smallest in a
-> while: about 3 MB. If you have an older one, please update.
->
-> **Free here on GitHub, forever.** The Microsoft Store version is changing to
-> a one-time price of **1.99 USD**. It is the same app with the same features
-> and the same updates. The price is for the convenience: Microsoft checks
-> and signs it, so Windows shows no warning, and the Store updates it for you.
->
-> **Updates about once a week.** Open issues and pull requests are looked at
-> every 7 days, and if something needs fixing, a new version follows. The
-> [latest release](https://github.com/Rover1218/PixelPerch/releases/latest) is
-> always the main, stable one.
+### [⬇ Download from this fork's Releases](../../releases)
 
 ![The island opens with music, a reminder is typed, a file is dropped on the shelf, and the pointer goes along the dock](docs/pictures/film.webp)
 
@@ -54,20 +54,11 @@ settings and more. If you like, it also replaces the taskbar with a glass dock.
 
 ## Install
 
-You need Windows 11. There are two ways. Pick one, not both:
-only one copy runs at a time, and each has its own settings.
+You need Windows 11. The original is also in the
+[Microsoft Store](https://apps.microsoft.com/detail/9P2959VB9726); this fork
+isn't.
 
-### From the Microsoft Store (changing to 1.99 USD)
-
-Open [PixelPerch in the Microsoft Store](https://apps.microsoft.com/detail/9P2959VB9726)
-and click **Get** or **Install**. Windows shows no warning, and the Store keeps
-it up to date.
-
-### With the setup file (free)
-
-1. Download
-   [PixelPerch-Setup.exe](https://github.com/Rover1218/PixelPerch/releases/latest/download/PixelPerch-Setup.exe)
-   and open it.
+1. Download the exe from [this fork's Releases](../../releases) and open it.
 2. Windows may say "Windows protected your PC", because the file isn't signed
    with a paid certificate. Click **More info**, then **Run anyway**.
 3. Choose a folder if you want another one, and click **Install**.
@@ -94,13 +85,6 @@ nothing else can be signed with it. Uninstalling takes both away again.
 
 On PCs with **Smart App Control** switched on, Windows may block the setup
 altogether, as it does with most small unsigned apps.
-
-### Portable, without installing
-
-Download
-[PixelPerch-portable-x64.zip](https://github.com/Rover1218/PixelPerch/releases/latest/download/PixelPerch-portable-x64.zip),
-unzip it anywhere and open `pixelperch.exe` inside. It is the same app: its
-settings stay in a `data` folder beside it, and updates replace it where it is.
 
 ## The island
 
@@ -252,19 +236,9 @@ open it.
 
 ## Updates
 
-A new version comes about once a week, when there is something to fix or add.
-It is the same for both; the Store's can be a few days later, because
-Microsoft checks each one first.
-
-**From the Microsoft Store:** the Store updates it.
-
-**With the setup file:** PixelPerch looks for a new version here on GitHub
-every ten minutes. When there is one, an **Update** button shows in the island.
-One click puts it in place, and your settings stay. Nothing is installed without that click, and only
-updates signed with this project's own key are accepted.
-
-To look right now: **Settings, Data & about**. To switch it off: **Settings,
-General**.
+This fork doesn't look for updates: the original's would replace it. To update,
+download the newer exe from [Releases](../../releases) and open it. Your
+settings stay.
 
 ## Uninstall
 
@@ -279,7 +253,6 @@ files is sent.
 
 | Service | When | What it gets |
 |---|---|---|
-| GitHub | only with the setup file's copy: every ten minutes, with "Look for updates" on | a request for the newest version |
 | Open-Meteo | in the Widgets tab, once you typed a place | that place |
 | Wallhaven, Picsum, Bing | in the Wallpapers tab, and once a day with "Daily" on | the section you look at |
 | LRCLIB | while music plays, with "Synced lyrics" on (off at first) | the song's title and artist |
@@ -336,7 +309,7 @@ you did, what happened, and your Windows version.
 You need [Rust](https://rustup.rs) with the Visual Studio C++ build tools.
 
 ```powershell
-git clone https://github.com/Rover1218/PixelPerch
+git clone <the address of this fork>
 cd PixelPerch
 cargo test
 cargo build --release
