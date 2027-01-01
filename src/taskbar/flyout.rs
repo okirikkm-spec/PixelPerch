@@ -3,6 +3,7 @@
 //! button that opened it, takes focus, and closes (fading) as soon as it
 //! loses focus, or on Esc. The host owns it and draws its content.
 
+use std::cell::Cell;
 use std::sync::Once;
 
 use windows::Foundation::Numerics::Vector2;
@@ -12,7 +13,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_TOPMOST, IDC_ARROW, LoadCursorW, PostMessageW, RegisterClassExW,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_KEYDOWN, WNDCLASSEXW,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_KEYDOWN, WNDCLASSEXW,
     WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{BOOL, PCWSTR, Result, w};
@@ -292,6 +293,9 @@ pub struct Flyout {
     pub size: (f32, f32),
     /// Where it grows from and shrinks back to (px, from its corner).
     origin: Vector2,
+    /// It was opened in Task View, which keeps the focus: Dock Lens shows it
+    /// and passes its clicks on.
+    in_view: Cell<bool>,
 }
 
 impl Flyout {
@@ -342,7 +346,7 @@ impl Flyout {
             Ok(visual)
         })();
         match built {
-            Ok(visual) => Ok(Flyout { hwnd, kind, visual, scale: s, size: size_dip, origin: Vector2 { x: ox, y: oy } }),
+            Ok(visual) => Ok(Flyout { hwnd, kind, visual, scale: s, size: size_dip, origin: Vector2 { x: ox, y: oy }, in_view: Cell::new(false) }),
             Err(e) => {
                 unsafe {
                     let _ = DestroyWindow(hwnd);
@@ -358,15 +362,25 @@ impl Flyout {
     }
 
     /// Shows it, springing out of its button, and takes focus so a click
-    /// elsewhere closes it.
+    /// elsewhere closes it. In Task View it leaves the focus alone: taking it
+    /// would close Task View.
     pub fn show(&self) {
         if let Err(e) = self.visual.pop(self.origin, true) {
             crate::log::debug(&format!("taskbar flyout animation failed: {e}"));
         }
+        let in_view = super::task_view::active();
+        self.in_view.set(in_view);
+        let quiet = if in_view { SWP_NOACTIVATE } else { Default::default() };
         unsafe {
-            let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE);
-            let _ = SetForegroundWindow(self.hwnd);
+            let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE | quiet);
+            if !in_view {
+                let _ = SetForegroundWindow(self.hwnd);
+            }
         }
+    }
+
+    pub fn in_view(&self) -> bool {
+        self.in_view.get()
     }
 
     /// Shrinks it back toward its button and fades it out; the owner drops

@@ -158,6 +158,9 @@ impl Host {
         self.task_view = super::task_view::active();
         let entering = !was_view && self.task_view;
         let leaving = was_view && !self.task_view;
+        if leaving {
+            self.close_view_flyout();
+        }
         let mut reshaped = false;
         for i in 0..self.bars.len() {
             let Some(dock) = self.bars[i].dock() else { continue };

@@ -1,5 +1,5 @@
 //! Track the Explorer window used by Win+Tab, without registering a hotkey.
-use super::{BarHit, Host, tray::parse::TrayId, tuck, winwatch};
+use super::{BarHit, Host, RightMenu, buttons::MenuCmd, right_menu, tray::parse::TrayId, tuck, winwatch};
 use crate::layout::RectI;
 use std::cell::Cell;
 use windows::Win32::Foundation::{CloseHandle, HLOCAL, HWND, LocalFree};
@@ -10,7 +10,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, GetShellWindow, GetWindowThreadProcessId, IsWindowVisible,
 };
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetForegroundWindow, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetForegroundWindow, SetTimer, WM_LBUTTONUP, WM_RBUTTONUP};
 
 thread_local! {
     static VIEW: Cell<isize> = const { Cell::new(0) };
@@ -185,14 +185,14 @@ pub(super) fn mirrored(dock: RectI) -> bool {
 
 /// The mouse button Dock Lens passes on (`wParam` of `LENS_CLICK`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Press {
+pub(super) enum Press {
     Left,
     Right,
     Middle,
 }
 
 impl Press {
-    fn of(wp: usize) -> Option<Press> {
+    pub(super) fn of(wp: usize) -> Option<Press> {
         match wp {
             0 | 1 => Some(Press::Left),
             2 => Some(Press::Right),
@@ -202,10 +202,49 @@ impl Press {
     }
 }
 
+/// Whether a click opens one of our own flyouts, which Dock Lens can show
+/// above Task View. Everything else has to wait until Task View has gone.
+fn opens_in_view(press: Press, hit: Option<BarHit>) -> bool {
+    match press {
+        Press::Left => matches!(hit, Some(BarHit::Chevron | BarHit::More)),
+        Press::Right => matches!(right_menu(hit), RightMenu::Task(_) | RightMenu::Dock),
+        Press::Middle => false,
+    }
+}
+
+/// The pointer on `window` (client px), when that or its mirror is what it is
+/// really over.
+pub(super) fn mirror_pointer(window: HWND) -> Option<(i32, i32)> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, WindowFromPoint};
+    let mut pt = POINT::default();
+    unsafe { GetCursorPos(&mut pt) }.ok()?;
+    let r = tuck::rect_of(window)?;
+    if !r.contains(pt.x, pt.y) {
+        return None;
+    }
+    let top = unsafe { WindowFromPoint(pt) };
+    let class = winwatch::class_of(top);
+    (top == window || class == "PixelPerchDockLens" || class == "PixelPerchDockMenu")
+        .then_some((pt.x - r.left, pt.y - r.top))
+}
+
+/// Whether a mouse button is down right now.
+pub(super) fn pressing() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+    [VK_LBUTTON, VK_RBUTTON]
+        .iter()
+        .any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
+}
+
 // A redraw while Explorer is leaving Task View can change button indices.
-enum Target {
+pub(super) enum Target {
     App(String),
     Tray(TrayId),
+    /// An icon in the "^" flyout.
+    Hidden(TrayId),
+    /// A line of a menu that was open in Task View.
+    Menu(MenuCmd),
     Button(BarHit),
     /// The dock itself, beside its buttons (its menu).
     Dock,
@@ -307,9 +346,26 @@ impl Host {
         } else {
             super::point(lp)
         };
+        let hit = self.bars[i].hit(at.0, at.1);
+        // Our own menus and the tray open above Task View, which stays.
+        if self.view_action.is_none() && active() && opens_in_view(press, hit) {
+            if press == Press::Right {
+                self.right_click(i, hit, at.0, at.1);
+            } else {
+                self.left_click(i, hit, true);
+            }
+            return;
+        }
         let Some(target) = self.view_target(i, press, at) else {
             return;
         };
+        self.close_view_flyout();
+        self.start_view_action(i, press, target, at);
+    }
+
+    /// Closes Task View, then does `target`.
+    pub(super) fn start_view_action(&mut self, i: usize, press: Press, target: Target, at: (i32, i32)) {
+        let bar = self.bars[i].hwnd;
         // The last click counts: one made while Task View is still leaving
         // takes the place of the one before, and keeps waiting for it.
         if let Some(p) = self.view_action.as_mut().filter(|p| p.bar == bar) {
@@ -416,6 +472,27 @@ impl Host {
     /// Does what the click asked for, if what it was on is still there.
     fn deliver(&mut self, i: usize, p: Pending) {
         let hit = match p.target {
+            Target::Menu(MenuCmd::Open(ref key)) => {
+                // As on the dock: the app comes forward, never minimises.
+                let only = self.bar_groups(i).iter().find(|g| g.key == *key).and_then(|g| match g.windows.as_slice() {
+                    [only] => Some(*only),
+                    _ => None,
+                });
+                match only {
+                    Some(w) => winwatch::activate(w),
+                    None => self.run_menu(i, MenuCmd::Open(key.clone())),
+                }
+                return;
+            }
+            Target::Menu(cmd) => return self.run_menu(i, cmd),
+            Target::Hidden(id) => {
+                let icon = self.tray_view.more.iter().find(|icon| icon.id == id).cloned();
+                if let Some(icon) = icon {
+                    let msg = if p.press == Press::Right { WM_RBUTTONUP } else { WM_LBUTTONUP };
+                    self.tray_click(i, &icon, msg);
+                }
+                return;
+            }
             Target::App(ref key) => self
                 .bar_groups(i)
                 .iter()
@@ -544,6 +621,18 @@ mod tests {
         assert!(!opens_now(120, false));
         assert!(opens_now(120, true));
         assert!(opens_now(400, false));
+    }
+
+    #[test]
+    fn our_own_menus_and_the_tray_open_without_leaving_task_view() {
+        assert!(opens_in_view(Press::Right, Some(BarHit::Task(0))));
+        assert!(opens_in_view(Press::Right, None));
+        assert!(opens_in_view(Press::Left, Some(BarHit::Chevron)));
+        // Other programs' menus and windows would lie under Task View.
+        assert!(!opens_in_view(Press::Right, Some(BarHit::Tray(0))));
+        assert!(!opens_in_view(Press::Right, Some(BarHit::Start)));
+        assert!(!opens_in_view(Press::Left, Some(BarHit::Task(0))));
+        assert!(!opens_in_view(Press::Middle, Some(BarHit::Task(0))));
     }
 
     #[test]

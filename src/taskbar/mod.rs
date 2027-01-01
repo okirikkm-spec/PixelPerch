@@ -193,6 +193,8 @@ enum Deferred {
     Notifications(Vec<NotifItem>),
     /// Win and a digit (the app, and whether for a new window).
     Number(usize, bool),
+    /// Dock Lens passed on a click (window, wParam, lParam).
+    Lens(isize, usize, isize),
 }
 
 thread_local! {
@@ -373,6 +375,9 @@ fn run(job: Deferred) {
         Deferred::Explorer => slot.iter_mut().for_each(Host::check_explorer),
         Deferred::Notifications(all) => slot.iter_mut().for_each(|h| h.on_notifications(&all)),
         Deferred::Number(n, new) => slot.iter_mut().for_each(|h| h.on_number(n, new)),
+        Deferred::Lens(w, wp, lp) => slot.iter_mut().for_each(|h| {
+            h.on_message(HWND(w as *mut _), task_view::LENS_CLICK, WPARAM(wp), LPARAM(lp));
+        }),
         Deferred::Pins => slot.iter_mut().for_each(Host::on_windows_pins),
         Deferred::Net => slot.iter_mut().for_each(Host::on_net_changed),
     });
@@ -497,6 +502,10 @@ pub fn route(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
         }
         if msg == WM_APP_NUMBER {
             QUEUE.with_borrow_mut(|q| q.push_back(Deferred::Number(wp.0, lp.0 != 0)));
+            return Some(LRESULT(0));
+        }
+        if msg == task_view::LENS_CLICK {
+            QUEUE.with_borrow_mut(|q| q.push_back(Deferred::Lens(hwnd.0 as isize, wp.0, lp.0)));
             return Some(LRESULT(0));
         }
         if is_explorer_news(msg, wp) {
@@ -1280,7 +1289,10 @@ impl Host {
             WM_TIMER if wp.0 == TIMER_LENS => self.on_lens_timer(i),
             task_view::LENS_CLICK => self.queue_view_action(i, wp, lp),
             WM_TIMER if wp.0 == task_view::ACTION_TIMER => self.finish_view_action(i),
-            WM_TIMER if wp.0 == task_view::HOVER_TIMER => self.bars[i].update_view_pointer(&self.theme),
+            WM_TIMER if wp.0 == task_view::HOVER_TIMER => {
+                self.bars[i].update_view_pointer(&self.theme);
+                self.watch_view_flyout(i);
+            }
             WM_TIMER if wp.0 == task_view::OPEN_TIMER => self.on_view_open_timer(i),
             WM_APP_NUMBER => self.on_number(wp.0, lp.0 != 0),
             WM_APP_PINS => self.on_windows_pins(),

@@ -17,6 +17,7 @@ use super::geometry;
 use super::jumplist::{self, JumpAction};
 use super::pins::{self, PinTarget};
 use super::tasks::{self, Group, TaskClick, TaskWindow, click_action};
+use super::task_view::{self, Press, Target};
 use super::tray::host::Icon;
 use super::{Host, LANG_MS, TIMER_FADE, TIMER_LANG, TIMER_TRAY_MENU, WM_MOUSELEAVE, badges, icons, lang, point, relaunch, winwatch};
 use crate::config::{BarApps, BarHide, Rgba};
@@ -283,6 +284,14 @@ pub(super) enum MenuCmd {
     Start(String),
     /// Type with this keyboard layout.
     Language(isize),
+}
+
+impl MenuCmd {
+    /// Whether it can be done with Task View still open: it opens nothing
+    /// that Task View would cover.
+    fn stays_in_view(&self) -> bool {
+        matches!(self, MenuCmd::TogglePin(_) | MenuCmd::CloseAll(_) | MenuCmd::EndTask(_) | MenuCmd::SetAutohide(_))
+    }
 }
 
 pub(super) struct MenuItem {
@@ -789,7 +798,7 @@ impl Host {
     }
 
     /// Does what a menu line says.
-    fn run_menu(&mut self, i: usize, cmd: MenuCmd) {
+    pub(super) fn run_menu(&mut self, i: usize, cmd: MenuCmd) {
         let groups = self.bar_groups(i);
         let find = |key: &str| groups.iter().position(|g| g.key == key);
         match cmd {
@@ -1035,6 +1044,61 @@ impl Host {
         }
     }
 
+    /// Task View is over: what was opened in it goes with it.
+    pub(super) fn close_view_flyout(&mut self) {
+        if self.flyout.as_ref().is_some_and(|f| f.flyout.in_view()) {
+            self.close_flyout();
+        }
+    }
+
+    /// Follows the pointer over a flyout open in Task View on dock `i`: the
+    /// mirror has the mouse, so its window hears nothing of it. A press
+    /// anywhere else closes it, as losing the focus does outside Task View.
+    pub(super) fn watch_view_flyout(&mut self, i: usize) {
+        let Some(f) = self.flyout.as_mut().filter(|f| f.bar == i && f.flyout.in_view()) else { return };
+        let at = task_view::mirror_pointer(f.flyout.hwnd);
+        let found = at.and_then(|(px, py)| {
+            let (x, y) = f.flyout.to_dip(px, py);
+            f.hit(x, y)
+        });
+        let hit = found.map(|(h, _)| h);
+        if hit != f.hover {
+            f.hover = hit;
+            f.flyout.show_hover(found.map(|(_, r)| r), &self.theme);
+        }
+        // A press on the dock is for the dock: it may be this flyout's button.
+        if at.is_none() && task_view::mirror_pointer(self.bars[i].hwnd).is_none() && task_view::pressing() {
+            self.close_flyout();
+        }
+    }
+
+    /// Dock Lens passes on a click on a flyout that is open in Task View.
+    fn on_view_flyout_click(&mut self, wp: WPARAM, lp: LPARAM) {
+        let Some(press) = Press::of(wp.0) else { return };
+        let Some(f) = self.flyout.as_ref().filter(|f| f.flyout.in_view()) else { return };
+        let (px, py) = point(lp);
+        let (x, y) = f.flyout.to_dip(px, py);
+        let Some((RowHit::Open(k), _)) = f.hit(x, y) else { return };
+        let bar = f.bar;
+        if f.is_overflow() {
+            // The app shows its window or its own menu, which can't come
+            // above Task View: that closes first.
+            if let Some(icon) = f.tray.get(k).filter(|_| press != Press::Middle) {
+                let target = Target::Hidden(icon.id);
+                self.close_flyout();
+                self.start_view_action(bar, press, target, (0, 0));
+            }
+        } else if press == Press::Left && f.is_menu() {
+            let Some(cmd) = f.items.get(k).and_then(|it| it.cmd.clone()) else { return };
+            self.close_flyout();
+            if cmd.stays_in_view() {
+                self.run_menu(bar, cmd);
+            } else {
+                self.start_view_action(bar, press, Target::Menu(cmd), (0, 0));
+            }
+        }
+    }
+
     /// Messages for the open flyout's window.
     pub(super) fn on_flyout(&mut self, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
         let overflow = self.flyout.as_ref().is_some_and(OpenFlyout::is_overflow);
@@ -1047,6 +1111,7 @@ impl Host {
             }
         };
         match msg {
+            task_view::LENS_CLICK => self.on_view_flyout_click(wp, lp),
             WM_LBUTTONDOWN if overflow => {
                 let icon = self.flyout.as_ref().and_then(icon_at);
                 self.flyout_press(icon, point(lp));
@@ -1203,6 +1268,17 @@ mod tests {
         let own = r"E:\app\pixelperch.exe";
         let v = icon_order(Some("pin".into()), Some("entry".into()), r"C:\game.exe", own, Some("window:7".into()), None);
         assert_eq!(v, ["window:7", "pin", "entry", r"C:\game.exe"]);
+    }
+
+    #[test]
+    fn only_lines_that_open_nothing_leave_task_view_open() {
+        let app = || "app".to_string();
+        for cmd in [MenuCmd::TogglePin(app()), MenuCmd::CloseAll(app()), MenuCmd::EndTask(app()), MenuCmd::SetAutohide(true)] {
+            assert!(cmd.stays_in_view(), "{cmd:?}");
+        }
+        for cmd in [MenuCmd::Launch(app()), MenuCmd::Open(app()), MenuCmd::Start(app()), MenuCmd::Language(1)] {
+            assert!(!cmd.stays_in_view(), "{cmd:?}");
+        }
     }
 
     #[test]

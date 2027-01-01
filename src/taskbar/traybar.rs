@@ -221,7 +221,7 @@ impl Host {
     }
 
     /// Passes a button message on an icon on dock `i` to its app as Windows does.
-    fn tray_click(&mut self, i: usize, icon: &Icon, msg: u32) {
+    pub(super) fn tray_click(&mut self, i: usize, icon: &Icon, msg: u32) {
         let click = match msg {
             WM_LBUTTONDBLCLK => {
                 self.tray_view.swallow_up = true;
