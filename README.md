@@ -1,31 +1,41 @@
-> [!NOTE]
-> **This is a modified fork of [Rover1218/PixelPerch](https://github.com/Rover1218/PixelPerch),
-> not the original.** It is based on version 1.3.0. What is different:
+> [!WARNING]
+> ## Неофициальная версия · Unofficial version
 >
-> - The dock works in Win+Tab and Alt+Tab, and its menus and the tray open there
->   (with [Dock Lens](DockLens/README.md), which comes as source only).
-> - The Music tab's volume can be the PC's, the player's own in the mixer, or its
->   own slider.
-> - A time zone for the clocks, and a tab for the batteries of connected devices.
-> - **Updates from the original are switched off**, because they would replace
->   this version. New versions have to be downloaded by hand.
+> **RU.** Это неофициальная изменённая версия PixelPerch. Автор оригинала её не
+> делал, не одобрял и не поддерживает. Официальная версия:
+> **https://github.com/Rover1218/PixelPerch**. Об ошибках этой версии,
+> пожалуйста, не пишите автору оригинала.
 >
-> The ready-made exe is in [this fork's Releases](../../releases). Both versions
-> use the same folder and settings, so installing one replaces the other. The
-> Microsoft Store has only the original.
+> **EN.** This is an unofficial, modified version of PixelPerch. It is not made,
+> endorsed or supported by the original author. The official version:
+> **https://github.com/Rover1218/PixelPerch**. Please don't report problems with
+> this version to the original author.
+
+**What is different** (based on version 1.3.0):
+
+- The dock works in Win+Tab and Alt+Tab, and its menus and the tray open there.
+  This needs [Dock Lens](DockLens/README.md), for now source only.
+- The Music tab's volume can be the PC's, the player's own in the mixer, or its
+  own slider.
+- A time zone for the clocks, and a tab for the batteries of connected devices.
+- Updates from the original are switched off, because they would replace this
+  version.
+
+Both versions use the same folder and settings, so installing one replaces the
+other.
 
 <div align="center">
 
 <img src="package/content/Assets/logo.png" width="88" alt="PixelPerch's logo">
 
-# PixelPerch
+# PixelPerch (unofficial fork)
 
 **A Dynamic Island and a glass dock for Windows 11. One small file, written in Rust.**
 
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 ![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
 
-### [⬇ Download from this fork's Releases](../../releases)
+### Готовая сборка скоро появится · The ready-made build is coming soon
 
 ![The island opens with music, a reminder is typed, a file is dropped on the shelf, and the pointer goes along the dock](docs/pictures/film.webp)
 
@@ -58,7 +68,10 @@ You need Windows 11. The original is also in the
 [Microsoft Store](https://apps.microsoft.com/detail/9P2959VB9726); this fork
 isn't.
 
-1. Download the exe from [this fork's Releases](../../releases) and open it.
+The ready-made build is coming soon. Until then, [build it
+yourself](#build-it-yourself) and rename the exe to `PixelPerch-Setup.exe`. Then:
+
+1. Open `PixelPerch-Setup.exe`.
 2. Windows may say "Windows protected your PC", because the file isn't signed
    with a paid certificate. Click **More info**, then **Run anyway**.
 3. Choose a folder if you want another one, and click **Install**.
@@ -237,8 +250,7 @@ open it.
 ## Updates
 
 This fork doesn't look for updates: the original's would replace it. To update,
-download the newer exe from [Releases](../../releases) and open it. Your
-settings stay.
+open the newer exe. Your settings stay.
 
 ## Uninstall
 
@@ -301,8 +313,9 @@ off "Show notification banners" in Windows Settings, System, Notifications.
 media controls. Browsers, Spotify and most players do.
 
 **Something is wrong.**
-[Open an issue](https://github.com/Rover1218/PixelPerch/issues) and say what
-you did, what happened, and your Windows version.
+This is an unofficial version, so please don't report its problems to the
+original author. If the same thing happens in the official version, that one has
+[its own issues page](https://github.com/Rover1218/PixelPerch/issues).
 
 ## Build it yourself
 
@@ -321,7 +334,9 @@ it is the setup. How the code is put together and how releases are made is in
 
 ## Contributing
 
-Want to help? Thank you! Here is how it works:
+This is how it works in the
+[original project](https://github.com/Rover1218/PixelPerch), for changes to the
+official version:
 
 1. Pick an [open issue](https://github.com/Rover1218/PixelPerch/issues), or
    open one first if yours isn't there.
