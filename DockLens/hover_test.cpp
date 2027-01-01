@@ -18,5 +18,7 @@ int main() {
     procedure(view, WM_MBUTTONUP, 0, MAKELPARAM(130,20));
     assert(!magnifierHeld);
     clear();
+    std::wstring exe = installedExe();
+    assert(exe.size() > 15 && exe.substr(exe.size() - 15) == L"\\pixelperch.exe");
     puts("PASS: hover, dwell, normal middle click, explicit zoom and release");
 }

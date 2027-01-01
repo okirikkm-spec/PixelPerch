@@ -14,7 +14,7 @@
 **What is different** (based on version 1.3.0):
 
 - The dock works in Win+Tab and Alt+Tab, and its menus and the tray open there.
-  This needs [Dock Lens](DockLens/README.md), for now source only.
+  [Dock Lens](DockLens/README.md) does that; the archive installs it too.
 - The Music tab's volume can be the PC's, the player's own in the mixer, or its
   own slider.
 - A time zone for the clocks, and a tab for the batteries of connected devices.
@@ -35,7 +35,7 @@ other.
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 ![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
 
-### Готовая сборка скоро появится · The ready-made build is coming soon
+### [⬇ Скачать · Download](../../releases)
 
 ![The island opens with music, a reminder is typed, a file is dropped on the shelf, and the pointer goes along the dock](docs/pictures/film.webp)
 
@@ -68,10 +68,28 @@ You need Windows 11. The original is also in the
 [Microsoft Store](https://apps.microsoft.com/detail/9P2959VB9726); this fork
 isn't.
 
-The ready-made build is coming soon. Until then, [build it
-yourself](#build-it-yourself) and rename the exe to `PixelPerch-Setup.exe`. Then:
+### With the dock above Win+Tab
 
-1. Open `PixelPerch-Setup.exe`.
+1. Download `PixelPerch-WinTab.zip` from [Releases](../../releases) and unpack
+   all of it.
+2. Open `Install.cmd` with a double click, read what it will do, and type "yes"
+   if you agree. Windows then asks for an administrator.
+
+**What it changes in Windows.** Besides PixelPerch, it puts Dock Lens into
+`C:\Program Files` and **adds a certificate to this computer's trusted roots**:
+Windows shows only programs with a trusted signature above Win+Tab. The
+certificate is made on your PC, signs that one file, and its key is deleted at
+once. [How it works](DockLens/README.md#installing-it). Without PixelPerch's
+settings from before, the dock is switched on right away.
+
+SmartScreen or an antivirus may warn, because the files aren't signed with a
+paid certificate. To remove it, see [Uninstall](#uninstall).
+
+### PixelPerch alone
+
+Without the dock above Win+Tab, and without that certificate:
+
+1. Open `files\PixelPerch-Setup.exe` from the same archive.
 2. Windows may say "Windows protected your PC", because the file isn't signed
    with a paid certificate. Click **More info**, then **Run anyway**.
 3. Choose a folder if you want another one, and click **Install**.
@@ -254,7 +272,11 @@ open the newer exe. Your settings stay.
 
 ## Uninstall
 
-**Windows Settings, Apps, Installed apps, PixelPerch, Uninstall.** You can keep
+**Dock Lens** (the dock above Win+Tab) and its certificate: `Uninstall.cmd` from
+the archive, or **Windows Settings, Apps, Installed apps, PixelPerch Dock Lens**.
+It then offers to remove PixelPerch too.
+
+**PixelPerch:** **Windows Settings, Apps, Installed apps, PixelPerch, Uninstall.** You can keep
 your settings and history, or delete them too. The copy from the Store always
 takes them with it, screenshots too, so copy the ones you want to keep first.
 

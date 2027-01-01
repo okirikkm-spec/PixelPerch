@@ -1,6 +1,7 @@
 // PixelPerch Dock Lens. Display the dock in Task View. Zoom only on explicit
 // Ctrl + middle button hold. DWM owns the pixels. No capture, plugins, command
-// line, input hooks, settings files or generic message forwarding.
+// line, input hooks, settings files or generic message forwarding. From the
+// registry it reads only where PixelPerch is installed.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #define UNICODE
@@ -64,6 +65,28 @@ bool isOurs(HWND h, const wchar_t* name) {
 }
 
 bool isDock(HWND h) { return isOurs(h, barClass); }
+
+// Where this user's PixelPerch is: the folder its setup wrote down, or the
+// usual one. Empty if Windows doesn't say.
+std::wstring installedExe() {
+    constexpr wchar_t exe[] = L"\\pixelperch.exe";
+    wchar_t dir[1024] = {};
+    DWORD size = sizeof dir;
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PixelPerch",
+                     L"InstallLocation", RRF_RT_REG_SZ, nullptr, dir, &size) == ERROR_SUCCESS &&
+        iswalpha(dir[0]) && dir[1] == L':' && dir[2] == L'\\') {
+        std::wstring path(dir);
+        while (path.back() == L'\\') path.pop_back();
+        path += exe;
+        if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES) return path;
+    }
+    PWSTR local = nullptr;
+    std::wstring path;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local)))
+        path = std::wstring(local) + L"\\Programs\\PixelPerch" + exe;
+    CoTaskMemFree(local);
+    return path;
+}
 
 bool visible(HWND h) {
     DWORD cloak = 1;
@@ -346,10 +369,8 @@ int tick() {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    PWSTR local = nullptr;
-    if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) return 1;
-    expected = std::wstring(local) + L"\\Programs\\PixelPerch\\pixelperch.exe";
-    CoTaskMemFree(local);
+    expected = installedExe();
+    if (expected.empty()) return 1;
     HANDLE single = CreateMutexW(nullptr, FALSE, L"Local\\PixelPerch.DockLens.V1");
     if (!single || GetLastError() == ERROR_ALREADY_EXISTS) return 2;
     WNDCLASSW cls{};
