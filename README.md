@@ -37,6 +37,12 @@ other.
 
 ### [⬇ Скачать · Download](../../releases)
 
+**Предварительная версия.** Полная установка с правами администратора и панель
+поверх Win+Tab из этой сборки ещё не проверены от начала до конца.
+
+**Pre-release.** The full administrator install and the dock above Win+Tab from
+this build have not been tested end to end yet.
+
 ![The island opens with music, a reminder is typed, a file is dropped on the shelf, and the pointer goes along the dock](docs/pictures/film.webp)
 
 </div>
