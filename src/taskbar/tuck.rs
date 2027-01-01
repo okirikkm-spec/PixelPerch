@@ -178,15 +178,17 @@ impl Host {
             if entering && self.task_view {
                 // Explorer's opening animation still hides the screen at
                 // first. Hold the bottom dock folded and spring it out a
-                // moment later, when Task View is there to be seen. A dock
-                // that was out already stays: folding it only made it blink.
-                if next.place() == Place::Out && !was_out {
-                    self.arm_view_open(i);
+                // moment later, when Task View is there to be seen and its
+                // desktops have slid past the dock's place. One that was out
+                // already folds once it is covered: before, that was a blink.
+                if next.place() == Place::Out {
+                    self.arm_view_open(i, was_out);
                 }
                 self.bars[i].raise_for_task_view();
             } else if leaving && self.bars[i].pending_view_open {
                 self.cancel_view_open(i);
-                if self.bars[i].hiding.place() == Place::Out {
+                // One that was out and never folded is still as it was.
+                if self.bars[i].view_folded && self.bars[i].hiding.place() == Place::Out {
                     self.open_dock(i);
                 }
             }
@@ -273,20 +275,33 @@ impl Host {
         }
     }
 
-    /// Folds the dock at its edge and sets the timer that opens it in Task View.
-    fn arm_view_open(&mut self, i: usize) {
-        match self.bars[i].fold_for_open() {
-            Ok(true) => {
-                let armed = unsafe { SetTimer(Some(self.bars[i].hwnd), super::task_view::OPEN_TIMER, super::task_view::OPEN_DELAY_MS, None) } != 0;
-                self.bars[i].pending_view_open = armed;
-                self.bars[i].view_folded_at = super::buttons::now_ms();
-                if !armed {
-                    self.open_dock(i);
-                }
-            }
-            Ok(false) => {}
-            Err(e) => log::debug(&format!("taskbar view open failed: {e}")),
+    /// Sets the timer that opens the dock in Task View, and folds it at its
+    /// edge for that: at once, or when Task View covers it if it `was_out`.
+    fn arm_view_open(&mut self, i: usize, was_out: bool) {
+        use super::task_view::{COVERED_MS, OPEN_DELAY_MS, OPEN_TIMER};
+        if self.bars[i].side != super::Side::Bottom {
+            return;
         }
+        self.bars[i].view_folded = false;
+        if !was_out && !self.fold_for_view(i) {
+            return;
+        }
+        let wait = if was_out { COVERED_MS } else { OPEN_DELAY_MS };
+        let armed = unsafe { SetTimer(Some(self.bars[i].hwnd), OPEN_TIMER, wait, None) } != 0;
+        self.bars[i].pending_view_open = armed;
+        self.bars[i].view_folded_at = super::buttons::now_ms();
+        if !armed && self.bars[i].view_folded {
+            self.open_dock(i);
+        }
+    }
+
+    fn fold_for_view(&mut self, i: usize) -> bool {
+        let folded = self.bars[i].fold_for_open().unwrap_or_else(|e| {
+            log::debug(&format!("taskbar view open failed: {e}"));
+            false
+        });
+        self.bars[i].view_folded = folded;
+        folded
     }
 
     /// Drops a waiting Task View opening (the dock is opened by the caller if
@@ -302,6 +317,11 @@ impl Host {
     /// Task View has settled: the folded dock springs out, icons fading in.
     pub(super) fn on_view_open_timer(&mut self, i: usize) {
         if !self.bars.get(i).is_some_and(|b| b.pending_view_open) {
+            return;
+        }
+        if self.task_view && !self.bars[i].view_folded && !self.fold_for_view(i) {
+            // Nothing to spring out: it stays as it is.
+            self.cancel_view_open(i);
             return;
         }
         let waited = super::buttons::now_ms().saturating_sub(self.bars[i].view_folded_at);

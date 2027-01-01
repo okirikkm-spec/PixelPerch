@@ -113,6 +113,8 @@ pub(super) const OPEN_TIMER: usize = 22;
 /// A beat after Task View takes the foreground: its opening animation has
 /// covered the screen and the lens is mirroring the folded dock.
 pub(super) const OPEN_DELAY_MS: u32 = 120;
+/// A dock that was out folds only now: Task View covers it, so nobody sees it.
+pub(super) const COVERED_MS: u32 = 200;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) struct Pointer {
@@ -163,7 +165,7 @@ pub(super) fn pointer(bar: &super::Bar) -> Pointer {
 pub(super) const MIRROR_LOOK_MS: u32 = 15;
 /// The dock opens by then even without a mirror (Dock Lens isn't installed,
 /// or it shows another screen's dock).
-const MIRROR_WAIT_MS: u64 = 400;
+const MIRROR_WAIT_MS: u64 = 800;
 
 /// Whether the folded dock may spring out after `waited` ms.
 pub(super) fn opens_now(waited: u64, mirrored: bool) -> bool {
@@ -620,7 +622,9 @@ mod tests {
     fn the_folded_dock_waits_for_the_mirror_but_not_forever() {
         assert!(!opens_now(120, false));
         assert!(opens_now(120, true));
-        assert!(opens_now(400, false));
+        // Dock Lens waits 350 ms for the desktops to slide into place.
+        assert!(!opens_now(400, false));
+        assert!(opens_now(800, false));
     }
 
     #[test]
