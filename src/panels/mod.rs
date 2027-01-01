@@ -26,6 +26,7 @@ pub enum PanelId {
     ScreenTime,
     Clipboard,
     Notifications,
+    Batteries,
     Controls,
 }
 
@@ -46,6 +47,7 @@ impl PanelId {
             PanelId::ScreenTime => "screentime",
             PanelId::Clipboard => "clipboard",
             PanelId::Notifications => "notifications",
+            PanelId::Batteries => "batteries",
             PanelId::Controls => "controls",
         }
     }
@@ -66,6 +68,7 @@ impl PanelId {
             "screentime" => Some(PanelId::ScreenTime),
             "clipboard" => Some(PanelId::Clipboard),
             "notifications" => Some(PanelId::Notifications),
+            "batteries" => Some(PanelId::Batteries),
             "controls" => Some(PanelId::Controls),
             _ => None,
         }
@@ -88,6 +91,7 @@ impl PanelId {
             PanelId::ScreenTime => k!("Screen time"),
             PanelId::Clipboard => k!("Clipboard"),
             PanelId::Notifications => k!("Notifications"),
+            PanelId::Batteries => k!("Batteries"),
             PanelId::Controls => k!("Quick Controls"),
         }
     }
@@ -109,7 +113,27 @@ impl PanelId {
             PanelId::ScreenTime => '\u{E823}',
             PanelId::Clipboard => '\u{E77F}',
             PanelId::Notifications => '\u{EA8F}',
+            PanelId::Batteries => '\u{E850}',
             PanelId::Controls => '\u{E713}',
+        }
+    }
+
+    /// The tab glyph's size (DIP) and downward nudge. A glyph that draws a
+    /// small picture of its own (the outline battery) is drawn larger, so it
+    /// looks as big as the other tabs' icons.
+    pub fn tab_icon(self) -> (f32, f32) {
+        match self {
+            PanelId::Batteries => (21.0, 0.0),
+            _ => (15.0, 0.0),
+        }
+    }
+
+    /// Extra DIP of line thickness for a tab glyph that needs a bolder
+    /// contour than the font draws by itself.
+    pub fn tab_icon_bold(self) -> f32 {
+        match self {
+            PanelId::Batteries => 0.3,
+            _ => 0.0,
         }
     }
 }

@@ -371,6 +371,29 @@ impl Painter<'_> {
         self.draw_string(glyph.encode_utf8(&mut buf), r, size, 400, Family::Icon, Align::Center, true, c);
     }
 
+    /// As `icon`, with its line `extra` DIP thicker on every side: the same
+    /// glyph laid down at small offsets around the middle (a light faux bold).
+    pub fn icon_bold(&mut self, glyph: char, r: RectF, size: f32, c: Rgba, extra: f32) {
+        if extra <= 0.0 {
+            return self.icon(glyph, r, size, c);
+        }
+        // Lay the passes down opaque in one layer at the colour's own alpha:
+        // overlapping passes must not add up to a brighter colour.
+        let layer = c.3 < 0xFF;
+        if layer {
+            self.push_opacity(f32::from(c.3) / 255.0);
+        }
+        let solid = Rgba(c.0, c.1, c.2, 0xFF);
+        self.icon(glyph, r, size, solid);
+        let d = extra * std::f32::consts::FRAC_1_SQRT_2;
+        for (dx, dy) in [(extra, 0.0), (-extra, 0.0), (0.0, extra), (0.0, -extra), (d, d), (d, -d), (-d, d), (-d, -d)] {
+            self.icon(glyph, RectF { x: r.x + dx, y: r.y + dy, w: r.w, h: r.h }, size, solid);
+        }
+        if layer {
+            self.pop_opacity();
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn draw_string(&mut self, s: &str, r: RectF, size: f32, weight: u16, fam: Family, align: Align, single: bool, c: Rgba) {
         let rtl = fam == Family::Text && right_to_left(s);

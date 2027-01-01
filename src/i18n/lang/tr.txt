@@ -9,6 +9,7 @@
 +{} more	+{} daha
 0 min	0 dk
 1 event	1 etkinlik
+2.4 GHz	2,4 GHz
 7 days	7 gün
 A note before events	Etkinliklerden önce hatırlatma
 A thin strip at the end of the dock	Dock'un sonunda ince bir şerit
@@ -37,6 +38,7 @@ Area	Alan
 Auto	Otomatik
 Auto-hide	Otomatik gizle
 Background	Arka plan
+Batteries	Piller
 Battery opens	Pil simgesi şunu açar
 Behaviour	Davranış
 Black	Siyah
@@ -47,6 +49,12 @@ Bluetooth is off	Bluetooth kapalı
 Bottom	Alt
 Brightness	Parlaklık
 Built-in screen	Dahili ekran
+Devices	Cihazlar
+Empty	Boş
+Full	Dolu
+Low	Düşük
+Medium	Orta
+No devices with a battery found	Pilli cihaz bulunamadı
 Screen {}	Ekran {}
 Brightness can't be changed on this screen	Bu ekranda parlaklık değiştirilemez
 Busy	Meşgul
@@ -630,6 +638,7 @@ Windows' folder wasn't found	Windows klasörü bulunamadı
 Windows' picture support is missing	Windows resim desteği eksik
 Windows' search isn't running, so files are left out	Windows Search çalışmıyor, bu yüzden dosyalar dahil edilmedi
 Wired	Kablolu
+Wireless mice, keyboards, headsets and controllers show up here.	Kablosuz fareler, klavyeler, kulaklıklar ve denetleyiciler burada görünür.
 With Auto-hide off: maximised windows fill the screen	Otomatik gizleme kapalıyken: ekranı kaplayan pencereler tüm ekranı doldurur
 With Auto-hide on	Otomatik gizleme açıkken
 With more than one screen	Birden fazla ekranla

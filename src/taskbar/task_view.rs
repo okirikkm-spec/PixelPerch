@@ -106,6 +106,12 @@ pub(super) fn cursor(hwnd: HWND) -> Option<(i32, i32)> {
 
 pub(super) const ACTION_TIMER: usize = 20;
 pub(super) const HOVER_TIMER: usize = 21;
+/// Springs the bottom dock out once Task View's own opening animation has
+/// finished covering the screen.
+pub(super) const OPEN_TIMER: usize = 22;
+/// A beat after Task View takes the foreground: its opening animation has
+/// covered the screen and the lens is mirroring the folded dock.
+pub(super) const OPEN_DELAY_MS: u32 = 120;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) struct Pointer {

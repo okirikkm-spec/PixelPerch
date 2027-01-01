@@ -2,6 +2,7 @@
 +{} more
 0 min
 1 event
+2.4 GHz
 7 days
 A note before events
 A thin strip at the end of the dock
@@ -38,6 +39,7 @@ Auto
 Auto-hide
 Automatic
 Background
+Batteries
 Battery opens
 Behaviour
 Black
@@ -125,6 +127,7 @@ Default apps
 Delete it?
 Delete settings and history too
 Desktop PCs only
+Devices
 Disconnect
 Disconnected
 Display
@@ -138,6 +141,7 @@ Drop files here
 Drop pictures, videos or documents here
 Duplicate
 Dynamic Island and dock
+Empty
 Empty pill
 End
 End task
@@ -169,6 +173,7 @@ Found 1 event in {} ✓
 Found {} events in {} ✓
 Frequent
 From the section you switch "Daily" on for in the Wallpapers tab
+Full
 Full over maximised windows
 Full width
 GPU
@@ -260,6 +265,7 @@ Looking for apps on this PC…
 Looking outside…
 Looking…
 Looking… Windows may ask for your location first
+Low
 Lower shows more of what is behind the island and the dock
 Lyrics and colours while something plays
 Magnifier
@@ -268,6 +274,7 @@ Make it…
 Make them… (one PDF for all)
 Maximised and snapped windows stop below it
 Measuring…
+Medium
 Memory
 Microphone
 Microphone in use
@@ -315,6 +322,7 @@ No AI apps found on this PC.
 No Wi-Fi adapter
 No app is playing sound
 No app matches
+No devices with a battery found
 No lyrics for this track
 No matches
 No more fit
@@ -670,6 +678,7 @@ Windows' folder wasn't found
 Windows' picture support is missing
 Windows' search isn't running, so files are left out
 Wired
+Wireless mice, keyboards, headsets and controllers show up here.
 With Auto-hide off: maximised windows fill the screen
 With Auto-hide on
 With more than one screen

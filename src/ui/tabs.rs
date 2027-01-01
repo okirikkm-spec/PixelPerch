@@ -118,8 +118,9 @@ pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelI
         let selected = id == active;
         let color = if selected { theme.text } else { theme.subtext };
         // The dot's room is below the icon, so the icon's middle is not the cell's.
-        let icon = RectF { h: TAB_SIZE - 6.0, ..r };
-        p.icon(id.glyph(), icon, 15.0, color);
+        let (size, nudge) = id.tab_icon();
+        let icon = RectF { y: r.y + nudge, h: TAB_SIZE - 6.0, ..r };
+        p.icon_bold(id.glyph(), icon, size, color, id.tab_icon_bold());
         p.light_as(RectF { x: icon.x + 1.0, w: icon.w - 2.0, ..icon }, TAB_LIGHT_R);
         if selected {
             let dot = marker.unwrap_or_else(|| Marker::resting(index));

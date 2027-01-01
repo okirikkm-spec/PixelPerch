@@ -9,6 +9,7 @@
 +{} more	+{} autres
 0 min	0 min
 1 event	1 événement
+2.4 GHz	2,4 GHz
 7 days	7 jours
 A note before events	Une alerte avant les événements
 A thin strip at the end of the dock	Une fine bande au bout du dock
@@ -36,6 +37,7 @@ Area	Zone
 Auto	Auto
 Auto-hide	Masquage auto
 Background	Arrière-plan
+Batteries	Batteries
 Battery opens	La batterie ouvre
 Behaviour	Comportement
 Black	Noir
@@ -46,6 +48,12 @@ Bluetooth is off	Bluetooth désactivé
 Bottom	Bas
 Brightness	Luminosité
 Built-in screen	Écran intégré
+Devices	Appareils
+Empty	Vide
+Full	Plein
+Low	Faible
+Medium	Moyen
+No devices with a battery found	Aucun appareil à batterie trouvé
 Screen {}	Écran {}
 Brightness can't be changed on this screen	Impossible de modifier la luminosité de cet écran
 Busy	Occupé
@@ -592,6 +600,7 @@ Windows refused the change ({})	Windows a refusé la modification ({})
 Windows' folder wasn't found	Le dossier de Windows est introuvable
 Windows' picture support is missing	La prise en charge des images de Windows est absente
 Windows' search isn't running, so files are left out	La recherche Windows ne fonctionne pas : les fichiers sont exclus
+Wireless mice, keyboards, headsets and controllers show up here.	Les souris, claviers, casques et manettes sans fil apparaissent ici.
 With Auto-hide on	Avec le masquage auto
 With more than one screen	Avec plusieurs écrans
 Working on it…	En cours…

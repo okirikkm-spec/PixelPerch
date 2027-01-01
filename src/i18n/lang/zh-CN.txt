@@ -9,6 +9,7 @@
 +{} more	+{} 项
 0 min	0 分钟
 1 event	1 个日程
+2.4 GHz	2.4 GHz
 7 days	7 天
 A note before events	日程前提醒
 A thin strip at the end of the dock	程序坞末端的细条
@@ -36,6 +37,7 @@ Area	区域
 Auto	自动
 Auto-hide	自动隐藏
 Background	背景
+Batteries	电池
 Battery opens	单击电池时打开
 Behaviour	行为
 Black	黑色
@@ -46,6 +48,12 @@ Bluetooth is off	蓝牙已关闭
 Bottom	底部
 Brightness	亮度
 Built-in screen	内置屏幕
+Devices	设备
+Empty	空
+Full	满
+Low	低
+Medium	中
+No devices with a battery found	未找到带电池的设备
 Screen {}	屏幕 {}
 Brightness can't be changed on this screen	无法更改此屏幕的亮度
 Busy	忙碌
@@ -592,6 +600,7 @@ Windows refused the change ({})	Windows 拒绝了此更改（{}）
 Windows' folder wasn't found	未找到 Windows 文件夹
 Windows' picture support is missing	缺少 Windows 图片支持组件
 Windows' search isn't running, so files are left out	Windows 搜索未运行，因此不包括文件
+Wireless mice, keyboards, headsets and controllers show up here.	无线鼠标、键盘、耳机和控制器会显示在这里。
 With Auto-hide on	开启自动隐藏时
 With more than one screen	有多个屏幕时
 Working on it…	正在处理…

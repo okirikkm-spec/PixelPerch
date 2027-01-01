@@ -287,6 +287,9 @@ pub struct Bar {
     fold_due: Option<std::time::Instant>,
     /// The pointer is pushing against its edge; `TIMER_EDGE` runs.
     pub edge_touched: bool,
+    /// Folded at the bottom edge, waiting for Task View to open it
+    /// (`task_view::OPEN_TIMER` runs).
+    pub(super) pending_view_open: bool,
     pub side: Side,
     /// Thickness and gap from the screen edge (DIP).
     thick: f32,
@@ -458,6 +461,7 @@ impl Bar {
             handle_shown: false,
             fold_due: None,
             edge_touched: false,
+            pending_view_open: false,
             side,
             thick,
             icons: icon_scale(cfg.icon_scale(), thick),
@@ -659,6 +663,25 @@ impl Bar {
             self.set_window(dock)?;
         }
         Ok(())
+    }
+
+    /// Folds the glass into the bottom edge's handle without springing it,
+    /// content hidden; `open_up` brings it out later. False for a dock that
+    /// cannot unfold from the bottom (or is not drawn yet).
+    pub fn fold_for_open(&mut self) -> Result<bool> {
+        if self.side != Side::Bottom {
+            return Ok(false);
+        }
+        let Some(dock) = self.dock else { return Ok(false) };
+        self.cancel_fold();
+        self.tucking = false;
+        self.shrinking = false;
+        let handle = self.handle();
+        let window = dock.union(&handle);
+        self.visual.set_content_opacity(0.0)?;
+        self.visual.set_shape(size_of_rect(handle), offset_in(handle, window), handle.height() as f32 * 0.5, Some(Edge::Bottom), 0.0, false)?;
+        self.set_window(window)?;
+        Ok(true)
     }
 
     pub fn open_up(&mut self) -> Result<()> {

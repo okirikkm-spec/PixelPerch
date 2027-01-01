@@ -9,6 +9,7 @@
 +{} more	+{}개 더
 0 min	0분
 1 event	일정 1개
+2.4 GHz	2.4 GHz
 7 days	7일
 A note before events	일정 전 알림
 A thin strip at the end of the dock	독 끝의 얇은 막대
@@ -36,6 +37,7 @@ Area	영역
 Auto	자동
 Auto-hide	자동 숨기기
 Background	배경
+Batteries	배터리
 Battery opens	배터리 클릭 시
 Behaviour	동작
 Black	검정
@@ -46,6 +48,12 @@ Bluetooth is off	Bluetooth가 꺼져 있음
 Bottom	아래쪽
 Brightness	밝기
 Built-in screen	내장 화면
+Devices	장치
+Empty	비어 있음
+Full	가득 참
+Low	낮음
+Medium	보통
+No devices with a battery found	배터리가 있는 장치를 찾을 수 없습니다
 Screen {}	화면 {}
 Brightness can't be changed on this screen	이 화면에서는 밝기를 변경할 수 없습니다
 Busy	바쁨
@@ -592,6 +600,7 @@ Windows refused the change ({})	Windows에서 변경을 거부했습니다({})
 Windows' folder wasn't found	Windows 폴더를 찾을 수 없습니다
 Windows' picture support is missing	Windows의 사진 지원 기능이 없습니다
 Windows' search isn't running, so files are left out	Windows 검색이 실행되지 않아 파일은 제외됩니다
+Wireless mice, keyboards, headsets and controllers show up here.	무선 마우스, 키보드, 헤드셋, 컨트롤러가 여기에 표시됩니다.
 With Auto-hide on	자동 숨기기가 켜져 있을 때
 With more than one screen	화면이 두 개 이상일 때
 Working on it…	처리 중…

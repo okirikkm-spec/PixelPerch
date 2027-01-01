@@ -9,6 +9,7 @@
 +{} more	еще +{}
 0 min	0 мин
 1 event	1 событие
+2.4 GHz	2,4 ГГц
 7 days	7 дней
 A note before events	Напоминание перед событиями
 A thin strip at the end of the dock	Тонкая полоса в конце дока
@@ -36,6 +37,7 @@ Area	Область
 Auto	Авто
 Auto-hide	Автоскрытие
 Background	Фон
+Batteries	Батареи
 Battery opens	Щелчок по батарее открывает
 Behaviour	Поведение
 Black	Черная
@@ -46,6 +48,12 @@ Bluetooth is off	Bluetooth выключен
 Bottom	Снизу
 Brightness	Яркость
 Built-in screen	Встроенный экран
+Devices	Устройства
+Empty	Пусто
+Full	Полный
+Low	Низкий
+Medium	Средний
+No devices with a battery found	Устройства с батареей не найдены
 Screen {}	Экран {}
 Brightness can't be changed on this screen	Яркость этого экрана нельзя изменить
 Busy	Занят
@@ -592,6 +600,7 @@ Windows refused the change ({})	Windows отклонила изменение ({
 Windows' folder wasn't found	Папка Windows не найдена
 Windows' picture support is missing	В Windows нет поддержки изображений
 Windows' search isn't running, so files are left out	Поиск Windows не запущен, поэтому файлы не показываются
+Wireless mice, keyboards, headsets and controllers show up here.	Беспроводные мыши, клавиатуры, гарнитуры и геймпады появятся здесь.
 With Auto-hide on	При включенном автоскрытии
 With more than one screen	При нескольких экранах
 Working on it…	Выполняется…

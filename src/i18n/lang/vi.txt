@@ -9,6 +9,7 @@
 +{} more	+{} nữa
 0 min	0 phút
 1 event	1 sự kiện
+2.4 GHz	2,4 GHz
 7 days	7 ngày
 A note before events	Nhắc nhở trước sự kiện
 A thin strip at the end of the dock	Một dải mỏng ở cuối dock
@@ -35,6 +36,7 @@ Area	Vùng
 Auto	Tự động
 Auto-hide	Tự động ẩn
 Background	Nền
+Batteries	Pin
 Battery opens	Nhấp vào pin để mở
 Behaviour	Hành vi
 Black	Đen
@@ -45,6 +47,12 @@ Bluetooth is off	Bluetooth đang tắt
 Bottom	Dưới
 Brightness	Độ sáng
 Built-in screen	Màn hình tích hợp
+Devices	Thiết bị
+Empty	Cạn
+Full	Đầy
+Low	Thấp
+Medium	Trung bình
+No devices with a battery found	Không tìm thấy thiết bị có pin
 Screen {}	Màn hình {}
 Brightness can't be changed on this screen	Không thể đổi độ sáng trên màn hình này
 Busy	Bận
@@ -600,6 +608,7 @@ Windows refused the change ({})	Windows từ chối thay đổi ({})
 Windows' folder wasn't found	Không tìm thấy thư mục của Windows
 Windows' picture support is missing	Thiếu hỗ trợ ảnh của Windows
 Windows' search isn't running, so files are left out	Tìm kiếm của Windows không chạy nên các tệp bị bỏ qua
+Wireless mice, keyboards, headsets and controllers show up here.	Chuột, bàn phím, tai nghe và tay cầm không dây sẽ hiện ở đây.
 With Auto-hide off: maximised windows fill the screen	Khi tắt Tự động ẩn: cửa sổ phóng to lấp đầy màn hình
 With Auto-hide on	Khi bật Tự động ẩn
 With more than one screen	Khi có nhiều hơn một màn hình

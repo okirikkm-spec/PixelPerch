@@ -154,8 +154,10 @@ impl Host {
         self.note_screens(seen.iter().filter(|(_, _, s)| !monitors::is_desktop(&s.class)).map(|(h, id, _)| (*h, id.clone())).collect());
         let windows: Vec<(String, Seen)> = seen.into_iter().map(|(_, id, s)| (id, s)).collect();
         let game = monitors::game_holds_screen();
-        let entering = !self.task_view;
+        let was_view = self.task_view;
         self.task_view = super::task_view::active();
+        let entering = !was_view && self.task_view;
+        let leaving = was_view && !self.task_view;
         let mut reshaped = false;
         for i in 0..self.bars.len() {
             let Some(dock) = self.bars[i].dock() else { continue };
@@ -170,7 +172,18 @@ impl Host {
             let mirror = self.task_view && self.side == super::Side::Bottom && next.place() == Place::Out;
             self.bars[i].watch_view_pointer(mirror, &self.theme);
             if entering && self.task_view {
+                // Explorer's opening animation still hides the screen at
+                // first. Hold the bottom dock folded and spring it out a
+                // moment later, when Task View is there to be seen.
+                if next.place() == Place::Out {
+                    self.arm_view_open(i);
+                }
                 self.bars[i].raise_for_task_view();
+            } else if leaving && self.bars[i].pending_view_open {
+                self.cancel_view_open(i);
+                if self.bars[i].hiding.place() == Place::Out {
+                    self.open_dock(i);
+                }
             }
             let full = wants_full(self.cfg.width, here.iter().any(|s| s.maximised));
             if self.bars[i].full != full {
@@ -230,22 +243,64 @@ impl Host {
         if was.place() == next.place() {
             return;
         }
-        let done = if next.place() == Place::Out {
-            // Drawn before it slides in: it may be out of date.
-            let ready = self.bars[i].open_up();
-            self.redraw(i);
-            ready.and_then(|_| self.bars[i].slide_in())
-        } else {
-            self.tip.hide();
-            self.close_peek();
-            self.set_hover(i, None);
-            if self.flyout.as_ref().is_some_and(|f| f.bar == i) {
-                self.close_flyout();
-            }
-            self.bars[i].put_away(was.place())
-        };
-        if let Err(e) = done {
+        if next.place() == Place::Out {
+            self.open_dock(i);
+            return;
+        }
+        self.tip.hide();
+        self.close_peek();
+        self.set_hover(i, None);
+        if self.flyout.as_ref().is_some_and(|f| f.bar == i) {
+            self.close_flyout();
+        }
+        if let Err(e) = self.bars[i].put_away(was.place()) {
             log::debug(&format!("taskbar hide failed: {e}"));
+        }
+    }
+
+    /// Opens dock `i` from its edge: the glass springs out, then the icons
+    /// fade in. Drawn before it slides in: it may be out of date.
+    fn open_dock(&mut self, i: usize) {
+        let ready = self.bars[i].open_up();
+        self.redraw(i);
+        if let Err(e) = ready.and_then(|_| self.bars[i].slide_in()) {
+            log::debug(&format!("taskbar hide failed: {e}"));
+        }
+    }
+
+    /// Folds the dock at its edge and sets the timer that opens it in Task View.
+    fn arm_view_open(&mut self, i: usize) {
+        match self.bars[i].fold_for_open() {
+            Ok(true) => {
+                let armed = unsafe { SetTimer(Some(self.bars[i].hwnd), super::task_view::OPEN_TIMER, super::task_view::OPEN_DELAY_MS, None) } != 0;
+                self.bars[i].pending_view_open = armed;
+            }
+            Ok(false) => {}
+            Err(e) => log::debug(&format!("taskbar view open failed: {e}")),
+        }
+    }
+
+    /// Drops a waiting Task View opening (the dock is opened by the caller if
+    /// it stays out).
+    fn cancel_view_open(&mut self, i: usize) {
+        if std::mem::take(&mut self.bars[i].pending_view_open) {
+            unsafe {
+                let _ = KillTimer(Some(self.bars[i].hwnd), super::task_view::OPEN_TIMER);
+            }
+        }
+    }
+
+    /// Task View has settled: the folded dock springs out, icons fading in.
+    pub(super) fn on_view_open_timer(&mut self, i: usize) {
+        if !self.bars.get(i).is_some_and(|b| b.pending_view_open) {
+            return;
+        }
+        self.bars[i].pending_view_open = false;
+        unsafe {
+            let _ = KillTimer(Some(self.bars[i].hwnd), super::task_view::OPEN_TIMER);
+        }
+        if self.task_view && self.bars[i].hiding.place() == Place::Out {
+            self.open_dock(i);
         }
     }
 

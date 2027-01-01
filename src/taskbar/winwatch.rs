@@ -16,9 +16,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DeregisterShellHookWindow, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, EnumWindows, FindWindowExW, GA_ROOT,
     GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW, GetForegroundWindow, GetPropW, GetWindow, GetWindowLongPtrW,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, OBJID_WINDOW, PostMessageW,
-    IsIconic, IsZoomed, RegisterShellHookWindow, RegisterWindowMessageW, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, ShowWindow,
-    GetWindowRect, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, SwitchToThisWindow, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    IsIconic, IsZoomed, RegisterShellHookWindow, RegisterWindowMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE,
+    SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, ShowWindow,
+    GetWindowRect, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, SwitchToThisWindow, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+    WM_CLOSE, WM_SYSCOMMAND, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, PWSTR, w};
 
@@ -200,6 +201,16 @@ pub(super) fn open_steam() -> bool {
     }
 }
 
+/// Sends the system command a window's own caption button sends. UIPI
+/// refuses ShowWindow and WM_CLOSE for a window of a higher integrity level
+/// (an app run as administrator), but lets WM_SYSCOMMAND through, so its
+/// minimise, restore and close buttons keep working from the dock.
+fn sys_command(hwnd: HWND, command: u32) {
+    unsafe {
+        let _ = PostMessageW(Some(hwnd), WM_SYSCOMMAND, WPARAM(command as usize), LPARAM(0));
+    }
+}
+
 /// Brings a window forward, restoring it if minimised or left off-screen. The dock just took
 /// the user's click, so Windows lets us set the foreground.
 pub fn activate(h: isize) {
@@ -209,13 +220,16 @@ pub fn activate(h: isize) {
         if IsIconic(hwnd).as_bool() || parked {
             let maximised = parked && IsZoomed(hwnd).as_bool();
             let _ = ShowWindow(hwnd, SW_RESTORE);
-            // An elevated Steam window can reject SW_RESTORE. Ask the client
-            // itself to show its main window, without elevating the dock.
-            if IsIconic(hwnd).as_bool() && steam_main(&title_of(hwnd), &process_of(hwnd).1) && open_steam() {
-                return;
+            // An elevated window refuses SW_RESTORE (UIPI): ask it with
+            // the command its own restore button sends.
+            if IsIconic(hwnd).as_bool() || is_parked(hwnd) {
+                sys_command(hwnd, SC_RESTORE);
             }
             if maximised {
                 let _ = ShowWindow(hwnd, SW_MAXIMIZE);
+                if !IsZoomed(hwnd).as_bool() {
+                    sys_command(hwnd, SC_MAXIMIZE);
+                }
             }
         }
         if SetForegroundWindow(hwnd).as_bool() {
@@ -319,15 +333,24 @@ fn wait_until(mut done: impl FnMut() -> bool) -> bool {
 }
 
 pub fn minimize(h: isize) {
+    let hwnd = HWND(h as *mut _);
     unsafe {
-        let _ = ShowWindow(HWND(h as *mut _), SW_MINIMIZE);
+        let _ = ShowWindow(hwnd, SW_MINIMIZE);
+        if !IsIconic(hwnd).as_bool() {
+            sys_command(hwnd, SC_MINIMIZE);
+        }
     }
 }
 
 /// Asks a window to close, as its own close button would.
 pub fn close(h: isize) {
+    let hwnd = HWND(h as *mut _);
     unsafe {
-        let _ = PostMessageW(Some(HWND(h as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0));
+        if PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)).is_err() {
+            // UIPI refused WM_CLOSE (a higher-integrity window); SC_CLOSE is
+            // what its own close button sends and still gets through.
+            sys_command(hwnd, SC_CLOSE);
+        }
     }
 }
 

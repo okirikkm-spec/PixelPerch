@@ -9,6 +9,7 @@
 +{} more	+{} más
 0 min	0 min
 1 event	1 evento
+2.4 GHz	2,4 GHz
 7 days	7 días
 A note before events	Un aviso antes de los eventos
 A thin strip at the end of the dock	Una franja fina al final del dock
@@ -36,6 +37,7 @@ Area	Área
 Auto	Automático
 Auto-hide	Ocultar automáticamente
 Background	Fondo
+Batteries	Baterías
 Battery opens	La batería abre
 Behaviour	Comportamiento
 Black	Negro
@@ -46,6 +48,12 @@ Bluetooth is off	Bluetooth está desactivado
 Bottom	Inferior
 Brightness	Brillo
 Built-in screen	Pantalla integrada
+Devices	Dispositivos
+Empty	Vacía
+Full	Lleno
+Low	Bajo
+Medium	Medio
+No devices with a battery found	No se encontraron dispositivos con batería
 Screen {}	Pantalla {}
 Brightness can't be changed on this screen	No se puede cambiar el brillo de esta pantalla
 Busy	Ocupado
@@ -592,6 +600,7 @@ Windows refused the change ({})	Windows rechazó el cambio ({})
 Windows' folder wasn't found	No se encontró la carpeta de Windows
 Windows' picture support is missing	Falta la compatibilidad con imágenes de Windows
 Windows' search isn't running, so files are left out	La búsqueda de Windows no se está ejecutando, así que se omiten los archivos
+Wireless mice, keyboards, headsets and controllers show up here.	Los ratones, teclados, auriculares y mandos inalámbricos aparecen aquí.
 With Auto-hide on	Con Ocultar automáticamente activado
 With more than one screen	Con más de una pantalla
 Working on it…	Trabajando en ello…

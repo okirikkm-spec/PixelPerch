@@ -10,6 +10,7 @@
 +{} more	+{} נוספים
 0 min	0 דק'
 1 event	אירוע אחד
+2.4 GHz	2.4 GHz
 7 days	7 ימים
 A note before events	תזכורת לפני אירועים
 A thin strip at the end of the dock	פס דק בקצה תחנת העגינה
@@ -45,6 +46,7 @@ Auto	אוטומטי
 Auto-hide	הסתרה אוטומטית
 Automatic	אוטומטי
 Background	רקע
+Batteries	סוללות
 Battery opens	לחיצה על הסוללה פותחת
 Behaviour	התנהגות
 Black	שחור
@@ -131,6 +133,7 @@ Default apps	יישומי ברירת מחדל
 Delete it?	למחוק?
 Delete settings and history too	מחק גם הגדרות והיסטוריה
 Desktop PCs only	למחשבים שולחניים בלבד
+Devices	התקנים
 Disconnect	התנתק
 Disconnected	מנותק
 Display	תצוגה
@@ -144,6 +147,7 @@ Drop files here	שחרר קבצים כאן
 Drop pictures, videos or documents here	שחרר כאן תמונות, סרטונים או מסמכים
 Duplicate	שכפל
 Dynamic Island and dock	אי דינמי ותחנת עגינה
+Empty	ריק
 Empty pill	גלולה ריקה
 End	סיים
 End task	סיים משימה
@@ -175,6 +179,7 @@ Found 1 event in {} ✓	נמצא אירוע אחד ב-{} ✓
 Found {} events in {} ✓	נמצאו {} אירועים ב-{} ✓
 Frequent	תכופים
 From the section you switch "Daily" on for in the Wallpapers tab	מהקטגוריה שבה הפעלת "יומי" בכרטיסיית תמונות הרקע
+Full	מלא
 Full over maximised windows	מלא מעל חלונות מוגדלים
 Full width	רוחב מלא
 GPU	GPU
@@ -267,6 +272,7 @@ Looking for apps on this PC…	מחפש יישומים במחשב זה…
 Looking outside…	בודק מה קורה בחוץ…
 Looking…	מחפש…
 Looking… Windows may ask for your location first	מחפש… ייתכן ש-Windows יבקש קודם את המיקום שלך
+Low	נמוך
 Lower shows more of what is behind the island and the dock	ערך נמוך יותר מראה יותר ממה שמאחורי האי ותחנת העגינה
 Lyrics and colours while something plays	מילים וצבעים בזמן שמשהו מתנגן
 Magnifier	זכוכית מגדלת
@@ -275,6 +281,7 @@ Make it…	המר ל…
 Make them… (one PDF for all)	המר ל… (PDF אחד לכולם)
 Maximised and snapped windows stop below it	חלונות מוגדלים ומוצמדים נעצרים מתחתיו
 Measuring…	מודד…
+Medium	בינוני
 Memory	זיכרון
 Microphone	מיקרופון
 Microphone in use	המיקרופון בשימוש
@@ -322,6 +329,7 @@ No AI apps found on this PC.	לא נמצאו יישומי בינה מלאכות�
 No Wi-Fi adapter	אין מתאם Wi-Fi
 No app is playing sound	אף יישום לא משמיע קול
 No app matches	אין יישום מתאים
+No devices with a battery found	לא נמצאו התקנים עם סוללה
 No lyrics for this track	אין מילים לשיר הזה
 No matches	אין תוצאות
 No more fit	אין מקום ליותר
@@ -674,6 +682,7 @@ Windows' folder wasn't found	התיקייה של Windows לא נמצאה
 Windows' picture support is missing	התמיכה של Windows בתמונות חסרה
 Windows' search isn't running, so files are left out	החיפוש של Windows לא פועל, ולכן קבצים לא נכללים
 Wired	קווי
+Wireless mice, keyboards, headsets and controllers show up here.	עכברים, מקלדות, אוזניות ובקרי משחק אלחוטיים יופיעו כאן.
 With Auto-hide off: maximised windows fill the screen	כשההסתרה האוטומטית כבויה: חלונות מוגדלים ממלאים את המסך
 With Auto-hide on	כשההסתרה האוטומטית מופעלת
 With more than one screen	עם יותר ממסך אחד

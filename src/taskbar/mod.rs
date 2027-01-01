@@ -1260,6 +1260,7 @@ impl Host {
             task_view::LENS_CLICK => self.queue_view_action(i, wp, lp),
             WM_TIMER if wp.0 == task_view::ACTION_TIMER => self.finish_view_action(i),
             WM_TIMER if wp.0 == task_view::HOVER_TIMER => self.bars[i].update_view_pointer(&self.theme),
+            WM_TIMER if wp.0 == task_view::OPEN_TIMER => self.on_view_open_timer(i),
             WM_APP_NUMBER => self.on_number(wp.0, lp.0 != 0),
             WM_APP_PINS => self.on_windows_pins(),
             WM_APP_NET => self.on_net_changed(),

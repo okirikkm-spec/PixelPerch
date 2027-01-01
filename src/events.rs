@@ -93,6 +93,8 @@ pub enum AppEvent {
     AppIcon { aumid: String, size: (u32, u32), pixels: Vec<u8> },
     /// Quick Controls state (only while that tab is open).
     Controls(crate::controls::service::ControlsState),
+    /// A battery reading of the connected devices (only while the Batteries tab is open).
+    Batteries(Vec<crate::batteries::DeviceBattery>),
     /// A command picked from the dock's own menu (as from the tray icon's).
     Run(crate::window::tray::TrayCommand),
     /// The dock's battery was clicked: open the notch's Quick Controls.

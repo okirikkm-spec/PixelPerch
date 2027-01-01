@@ -9,6 +9,7 @@
 +{} more	+{} 件
 0 min	0 分
 1 event	1 件の予定
+2.4 GHz	2.4 GHz
 7 days	7 日間
 A note before events	予定の前に通知
 A thin strip at the end of the dock	ドックの端にある細いバー
@@ -36,6 +37,7 @@ Area	範囲
 Auto	自動
 Auto-hide	自動的に隠す
 Background	背景
+Batteries	バッテリー
 Battery opens	バッテリーのクリックで開く
 Behaviour	動作
 Black	ブラック
@@ -46,6 +48,12 @@ Bluetooth is off	Bluetooth はオフです
 Bottom	下
 Brightness	明るさ
 Built-in screen	内蔵ディスプレイ
+Devices	デバイス
+Empty	空
+Full	満充電
+Low	低
+Medium	中
+No devices with a battery found	バッテリー搭載デバイスが見つかりません
 Screen {}	ディスプレイ {}
 Brightness can't be changed on this screen	この画面では明るさを変更できません
 Busy	予定あり
@@ -592,6 +600,7 @@ Windows refused the change ({})	Windows に変更を拒否されました（{}�
 Windows' folder wasn't found	Windows フォルダーが見つかりません
 Windows' picture support is missing	Windows の画像サポートがありません
 Windows' search isn't running, so files are left out	Windows Search が実行されていないため、ファイルは含まれません
+Wireless mice, keyboards, headsets and controllers show up here.	ワイヤレスマウス、キーボード、ヘッドセット、コントローラーがここに表示されます。
 With Auto-hide on	自動的に隠すがオンのとき
 With more than one screen	複数の画面があるとき
 Working on it…	処理中…
