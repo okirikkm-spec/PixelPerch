@@ -168,14 +168,16 @@ impl Host {
             let busy = self.in_use(i);
             let keep = self.task_view || self.view_action.as_ref().is_some_and(|p| p.bar == self.bars[i].hwnd);
             let next = self.bars[i].hiding.set_cover(cover, busy).set_panel(keep || panel_here(&screen.id), busy);
+            let was_out = self.bars[i].hiding.place() == Place::Out;
             self.apply_hiding(i, next);
             let mirror = self.task_view && self.side == super::Side::Bottom && next.place() == Place::Out;
             self.bars[i].watch_view_pointer(mirror, &self.theme);
             if entering && self.task_view {
                 // Explorer's opening animation still hides the screen at
                 // first. Hold the bottom dock folded and spring it out a
-                // moment later, when Task View is there to be seen.
-                if next.place() == Place::Out {
+                // moment later, when Task View is there to be seen. A dock
+                // that was out already stays: folding it only made it blink.
+                if next.place() == Place::Out && !was_out {
                     self.arm_view_open(i);
                 }
                 self.bars[i].raise_for_task_view();
@@ -274,6 +276,10 @@ impl Host {
             Ok(true) => {
                 let armed = unsafe { SetTimer(Some(self.bars[i].hwnd), super::task_view::OPEN_TIMER, super::task_view::OPEN_DELAY_MS, None) } != 0;
                 self.bars[i].pending_view_open = armed;
+                self.bars[i].view_folded_at = super::buttons::now_ms();
+                if !armed {
+                    self.open_dock(i);
+                }
             }
             Ok(false) => {}
             Err(e) => log::debug(&format!("taskbar view open failed: {e}")),
@@ -293,6 +299,14 @@ impl Host {
     /// Task View has settled: the folded dock springs out, icons fading in.
     pub(super) fn on_view_open_timer(&mut self, i: usize) {
         if !self.bars.get(i).is_some_and(|b| b.pending_view_open) {
+            return;
+        }
+        let waited = super::buttons::now_ms().saturating_sub(self.bars[i].view_folded_at);
+        if self.task_view && !super::task_view::opens_now(waited, super::task_view::mirrored(self.bars[i].rect)) {
+            // Springing out before the mirror shows would be seen halfway.
+            unsafe {
+                SetTimer(Some(self.bars[i].hwnd), super::task_view::OPEN_TIMER, super::task_view::MIRROR_LOOK_MS, None);
+            }
             return;
         }
         self.bars[i].pending_view_open = false;

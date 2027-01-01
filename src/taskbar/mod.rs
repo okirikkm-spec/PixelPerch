@@ -1230,6 +1230,27 @@ impl Host {
         }
     }
 
+    /// Opens another window of the app under the pointer.
+    fn middle_click(&mut self, i: usize, hit: Option<BarHit>) {
+        if let Some(BarHit::Task(g)) = hit
+            && let Some(group) = self.bar_groups(i).get(g).cloned()
+        {
+            self.launch_group(&group);
+        }
+    }
+
+    /// Opens the menu of what is at `(x, y)` on dock `i`.
+    fn right_click(&mut self, i: usize, hit: Option<BarHit>, x: i32, y: i32) {
+        self.tip.hide();
+        match right_menu(hit) {
+            RightMenu::WinX => send_keys(&WIN_X),
+            RightMenu::Task(g) => self.task_menu(i, g),
+            RightMenu::Tray(k) => self.click_tray(i, k, WM_RBUTTONUP),
+            RightMenu::Nothing => {}
+            RightMenu::Dock => self.dock_menu(i, x, y),
+        }
+    }
+
     fn on_message(&mut self, hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
         if self.flyout.as_ref().is_some_and(|f| f.flyout.hwnd == hwnd) {
             return self.on_flyout(msg, wp, lp);
@@ -1338,29 +1359,24 @@ impl Host {
             }
             WM_MBUTTONUP => {
                 let (x, y) = point(lp);
-                if let Some(BarHit::Task(g)) = self.bars[i].hit(x, y)
-                    && let Some(group) = self.bar_groups(i).get(g).cloned()
-                {
-                    self.launch_group(&group);
-                }
+                self.middle_click(i, self.bars[i].hit(x, y));
             }
             // Over the speaker the wheel always turns the volume, as on Windows' bar.
             WM_MOUSEWHEEL if self.cfg.wheel_volume || self.hover.is_some_and(|(_, p)| p == BarHit::Sound) => turn_volume((wp.0 >> 16) as u16 as i16),
             WM_RBUTTONUP => {
-                self.tip.hide();
                 let (x, y) = point(lp);
-                match right_menu(self.bars[i].hit(x, y)) {
-                    RightMenu::WinX => send_keys(&WIN_X),
-                    RightMenu::Task(g) => self.task_menu(i, g),
-                    RightMenu::Tray(k) => self.click_tray(i, k, msg),
-                    RightMenu::Nothing => {}
-                    RightMenu::Dock => self.dock_menu(i, x, y),
-                }
+                self.right_click(i, self.bars[i].hit(x, y), x, y);
             }
             WM_TIMER if wp.0 == TIMER_CLOCK => self.tick(),
             WM_TIMER if wp.0 == TIMER_FADE => self.drop_faded(),
             WM_APP_ANIM_DONE => self.on_anim_done(hwnd.0 as isize),
-            WM_APP_TASKS => self.on_window(wp.0 as isize),
+            WM_APP_TASKS => {
+                self.on_window(wp.0 as isize);
+                // Task View itself can come to the front still cloaked.
+                if task_view::active() != self.task_view {
+                    self.refresh_hiding();
+                }
+            }
             WM_POWERBROADCAST if wp.0 as u32 == PBT_POWERSETTINGCHANGE => self.refresh_battery(),
 
             _ => return None,

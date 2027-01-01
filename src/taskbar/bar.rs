@@ -290,6 +290,8 @@ pub struct Bar {
     /// Folded at the bottom edge, waiting for Task View to open it
     /// (`task_view::OPEN_TIMER` runs).
     pub(super) pending_view_open: bool,
+    /// When it was folded for that (`buttons::now_ms`).
+    pub(super) view_folded_at: u64,
     pub side: Side,
     /// Thickness and gap from the screen edge (DIP).
     thick: f32,
@@ -462,6 +464,7 @@ impl Bar {
             fold_due: None,
             edge_touched: false,
             pending_view_open: false,
+            view_folded_at: 0,
             side,
             thick,
             icons: icon_scale(cfg.icon_scale(), thick),

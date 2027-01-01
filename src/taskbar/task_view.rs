@@ -1,5 +1,6 @@
 //! Track the Explorer window used by Win+Tab, without registering a hotkey.
 use super::{BarHit, Host, tray::parse::TrayId, tuck, winwatch};
+use crate::layout::RectI;
 use std::cell::Cell;
 use windows::Win32::Foundation::{CloseHandle, HLOCAL, HWND, LocalFree};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -158,49 +159,121 @@ pub(super) fn pointer(bar: &super::Bar) -> Pointer {
     Pointer::on_button(hit, down)
 }
 
+/// How often to look whether the mirror is up once `OPEN_DELAY_MS` is over.
+pub(super) const MIRROR_LOOK_MS: u32 = 15;
+/// The dock opens by then even without a mirror (Dock Lens isn't installed,
+/// or it shows another screen's dock).
+const MIRROR_WAIT_MS: u64 = 400;
+
+/// Whether the folded dock may spring out after `waited` ms.
+pub(super) fn opens_now(waited: u64, mirrored: bool) -> bool {
+    mirrored || waited >= MIRROR_WAIT_MS
+}
+
+/// Whether Dock Lens is showing the dock at `dock` above Task View.
+pub(super) fn mirrored(dock: RectI) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+    use windows::core::w;
+    let Ok(lens) = (unsafe { FindWindowW(w!("PixelPerchDockLens"), None) }) else {
+        return false;
+    };
+    unsafe { IsWindowVisible(lens) }.as_bool()
+        && tuck::rect_of(lens).is_some_and(|r| {
+            r.left < dock.right && r.right > dock.left && r.top < dock.bottom && r.bottom > dock.top
+        })
+}
+
+/// The mouse button Dock Lens passes on (`wParam` of `LENS_CLICK`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Press {
+    Left,
+    Right,
+    Middle,
+}
+
+impl Press {
+    fn of(wp: usize) -> Option<Press> {
+        match wp {
+            0 | 1 => Some(Press::Left),
+            2 => Some(Press::Right),
+            3 => Some(Press::Middle),
+            _ => None,
+        }
+    }
+}
+
 // A redraw while Explorer is leaving Task View can change button indices.
 enum Target {
     App(String),
     Tray(TrayId),
     Button(BarHit),
+    /// The dock itself, beside its buttons (its menu).
+    Dock,
 }
 
 pub(super) struct Pending {
     pub bar: HWND,
     chooser: HWND,
+    press: Press,
     target: Target,
+    /// Where on the dock it was clicked.
+    at: (i32, i32),
     start: u64,
     escaped: bool,
+    refocused: bool,
     left_at: Option<u64>,
 }
 
 #[derive(PartialEq, Debug)]
 enum Step {
     Wait,
+    /// Task View has the keyboard: Escape closes it.
     Dismiss,
+    /// It is still there without the keyboard: give it back, for Escape.
+    Refocus,
     Deliver,
     Cancel,
 }
 
-fn step(
+/// How long Task View may take to leave before the click goes through anyway.
+const LEAVE_MS: u64 = 1100;
+/// A click this old is not what the user wants any more (a hung PC).
+const STALE_MS: u64 = 2500;
+/// Task View normally closes on losing the keyboard; after this it didn't.
+const REFOCUS_MS: u64 = 250;
+
+/// What a waiting click sees of Task View.
+#[derive(Clone, Copy, Default)]
+struct Now {
     elapsed: u64,
+    /// Task View is in front.
     in_front: bool,
+    /// Task View, or Explorer's stand-in for the next window, still shows.
     still_visible: bool,
+    /// The dock has the keyboard while Task View still shows.
+    ours_over_view: bool,
     escaped: bool,
+    refocused: bool,
     stable_ms: Option<u64>,
-) -> Step {
-    if elapsed >= 1100 {
+}
+
+fn step(n: Now) -> Step {
+    if n.elapsed >= STALE_MS || (n.in_front && n.stable_ms.is_some()) {
         return Step::Cancel;
     }
-    if in_front {
-        if stable_ms.is_some() {
-            return Step::Cancel;
-        }
-        if elapsed >= 65 && !escaped {
+    if n.elapsed >= LEAVE_MS {
+        return Step::Deliver;
+    }
+    if n.in_front {
+        if n.elapsed >= 65 && !n.escaped {
             return Step::Dismiss;
         }
-    } else if !still_visible && stable_ms.is_some_and(|ms| ms >= 48) {
-        return Step::Deliver;
+    } else if !n.still_visible {
+        if n.stable_ms.is_some_and(|ms| ms >= 48) {
+            return Step::Deliver;
+        }
+    } else if n.ours_over_view && n.elapsed >= REFOCUS_MS && !n.refocused && !n.escaped {
+        return Step::Refocus;
     }
     Step::Wait
 }
@@ -214,47 +287,52 @@ impl Host {
         }
     }
 
+    /// What was clicked, to find again once Task View has gone.
+    fn view_target(&self, i: usize, press: Press, at: (i32, i32)) -> Option<Target> {
+        Some(match self.bars[i].hit(at.0, at.1) {
+            Some(BarHit::Task(n)) => Target::App(self.bar_groups(i).into_iter().nth(n)?.key),
+            Some(BarHit::Tray(n)) => Target::Tray(self.tray_view.shown.get(n)?.id),
+            Some(other) => Target::Button(other),
+            None if press == Press::Right => Target::Dock,
+            None => return None,
+        })
+    }
+
     pub(super) fn queue_view_action(&mut self, i: usize, wp: WPARAM, lp: LPARAM) {
-        let chooser = unsafe { GetForegroundWindow() };
-        if !is_view(chooser) || self.view_action.is_some() {
+        let Some(press) = Press::of(wp.0) else { return };
+        let bar = self.bars[i].hwnd;
+        let at = if wp.0 == 0 {
+            let Some(pt) = cursor(bar) else { return };
+            pt
+        } else {
+            super::point(lp)
+        };
+        let Some(target) = self.view_target(i, press, at) else {
+            return;
+        };
+        // The last click counts: one made while Task View is still leaving
+        // takes the place of the one before, and keeps waiting for it.
+        if let Some(p) = self.view_action.as_mut().filter(|p| p.bar == bar) {
+            (p.press, p.target, p.at) = (press, target, at);
             return;
         }
-        let bar = self.bars[i].hwnd;
-        let (x, y) = match wp.0 {
-            1 => super::point(lp),
-            0 => {
-                let Some(pt) = cursor(bar) else { return };
-                pt
-            }
-            _ => return,
-        };
-        let Some(hit) = self.bars[i].hit(x, y) else {
-            return;
-        };
-        let target = match hit {
-            BarHit::Task(n) => {
-                let Some(g) = self.bar_groups(i).into_iter().nth(n) else {
-                    return;
-                };
-                Target::App(g.key)
-            }
-            BarHit::Tray(n) => {
-                let Some(icon) = self.tray_view.shown.get(n) else {
-                    return;
-                };
-                Target::Tray(icon.id)
-            }
-            other => Target::Button(other),
-        };
+        self.cancel_view_action();
+        // Our own dock may have taken the front from it already.
+        let front = unsafe { GetForegroundWindow() };
+        let last = HWND(VIEW.get() as *mut _);
+        let chooser = if !is_view(front) && is_view(last) { last } else { front };
         if unsafe { SetTimer(Some(bar), ACTION_TIMER, 15, None) } == 0 {
             return;
         }
         self.view_action = Some(Pending {
             bar,
             chooser,
+            press,
             target,
+            at,
             start: super::buttons::now_ms(),
             escaped: false,
+            refocused: false,
             left_at: None,
         });
         // The helper grants foreground permission for this click. Activate our
@@ -274,28 +352,40 @@ impl Host {
         };
         let now = super::buttons::now_ms();
         let front = unsafe { GetForegroundWindow() };
-        let in_front = front == p.chooser && is_view(front);
+        let chooser_shows = is_view(p.chooser);
+        let in_front = front == p.chooser && chooser_shows;
         let blocked = front.is_invalid()
             || winwatch::class_of(front) == "ForegroundStaging"
-            || is_view(p.chooser);
+            || chooser_shows;
         let stable_ms = if !in_front && !blocked {
             Some(now.saturating_sub(*p.left_at.get_or_insert(now)))
         } else {
-            None
+            // Gone once and back in front: it was opened again.
+            p.left_at.filter(|_| in_front).map(|at| now.saturating_sub(at))
         };
-        let action = if (!in_front && is_view(front)) || (in_front && p.left_at.is_some()) {
+        let action = if !in_front && is_view(front) {
             Step::Cancel
         } else {
-            step(
-                now.saturating_sub(p.start),
+            step(Now {
+                elapsed: now.saturating_sub(p.start),
                 in_front,
-                blocked,
-                p.escaped,
+                still_visible: blocked,
+                ours_over_view: chooser_shows && front == p.bar,
+                escaped: p.escaped,
+                refocused: p.refocused,
                 stable_ms,
-            )
+            })
         };
         match action {
             Step::Wait => return,
+            Step::Refocus => {
+                p.refocused = true;
+                let chooser = p.chooser;
+                unsafe {
+                    let _ = SetForegroundWindow(chooser);
+                }
+                return;
+            }
             Step::Dismiss => {
                 p.escaped = true;
                 // Only if that same chooser still has the keyboard. Never
@@ -316,24 +406,41 @@ impl Host {
             let _ = KillTimer(Some(bar), ACTION_TIMER);
         }
         if action == Step::Deliver {
-            let hit = match p.target {
-                Target::App(key) => self
-                    .bar_groups(i)
-                    .iter()
-                    .position(|g| g.key == key)
-                    .map(BarHit::Task),
-                Target::Tray(id) => self
-                    .tray_view
-                    .shown
-                    .iter()
-                    .position(|icon| icon.id == id)
-                    .map(BarHit::Tray),
-                Target::Button(hit) => Some(hit),
-            };
-            self.close_peek();
-            self.left_click(i, hit, true);
+            self.deliver(i, p);
+        } else {
+            crate::log::debug("taskbar: a click in Task View was dropped");
         }
         self.refresh_hiding();
+    }
+
+    /// Does what the click asked for, if what it was on is still there.
+    fn deliver(&mut self, i: usize, p: Pending) {
+        let hit = match p.target {
+            Target::App(ref key) => self
+                .bar_groups(i)
+                .iter()
+                .position(|g| g.key == *key)
+                .map(BarHit::Task),
+            Target::Tray(id) => self
+                .tray_view
+                .shown
+                .iter()
+                .position(|icon| icon.id == id)
+                .map(BarHit::Tray),
+            Target::Button(hit) => Some(hit),
+            Target::Dock => None,
+        };
+        // An app or icon that has gone has no menu, and the dock's own isn't
+        // what was asked for.
+        if hit.is_none() && !matches!(p.target, Target::Dock) {
+            return;
+        }
+        self.close_peek();
+        match p.press {
+            Press::Left => self.left_click(i, hit, true),
+            Press::Middle => self.middle_click(i, hit),
+            Press::Right => self.right_click(i, hit, p.at.0, p.at.1),
+        }
     }
 }
 
@@ -386,21 +493,65 @@ mod tests {
         assert_eq!(Pointer::default(), Pointer::on_button(None, true));
     }
 
+    const ASKED: Now = Now {
+        elapsed: 0,
+        in_front: true,
+        still_visible: true,
+        ours_over_view: false,
+        escaped: false,
+        refocused: false,
+        stable_ms: None,
+    };
+    /// Task View lost the front to the dock but still shows.
+    const LINGERS: Now = Now { in_front: false, ours_over_view: true, ..ASKED };
+    const GONE: Now = Now { in_front: false, still_visible: false, ..ASKED };
+
     #[test]
     fn click_waits_for_task_view_to_leave_and_dismisses_at_most_once() {
-        assert_eq!(step(15, true, true, false, None), Step::Wait);
-        assert_eq!(step(72, true, true, false, None), Step::Dismiss);
-        assert_eq!(step(130, true, true, true, None), Step::Wait);
-        assert_eq!(step(176, false, true, true, None), Step::Wait);
-        assert_eq!(step(210, false, false, true, Some(12)), Step::Wait);
-        assert_eq!(step(260, false, false, true, Some(62)), Step::Deliver);
-        assert_eq!(step(120, false, false, false, Some(58)), Step::Deliver);
+        assert_eq!(step(Now { elapsed: 15, ..ASKED }), Step::Wait);
+        assert_eq!(step(Now { elapsed: 72, ..ASKED }), Step::Dismiss);
+        assert_eq!(step(Now { elapsed: 130, escaped: true, ..ASKED }), Step::Wait);
+        assert_eq!(step(Now { elapsed: 176, escaped: true, ..LINGERS }), Step::Wait);
+        assert_eq!(step(Now { elapsed: 210, stable_ms: Some(12), ..GONE }), Step::Wait);
+        assert_eq!(step(Now { elapsed: 260, stable_ms: Some(62), ..GONE }), Step::Deliver);
     }
 
     #[test]
-    fn expired_or_reopened_task_view_cancels_the_click() {
-        assert_eq!(step(1100, true, true, true, None), Step::Cancel);
-        assert_eq!(step(160, true, true, true, Some(10)), Step::Cancel);
+    fn task_view_that_lingers_without_the_keyboard_gets_it_back_once() {
+        assert_eq!(step(Now { elapsed: 200, ..LINGERS }), Step::Wait);
+        assert_eq!(step(Now { elapsed: 260, ..LINGERS }), Step::Refocus);
+        assert_eq!(step(Now { elapsed: 275, refocused: true, ..ASKED }), Step::Dismiss);
+        assert_eq!(step(Now { elapsed: 300, refocused: true, ..LINGERS }), Step::Wait);
+        // Explorer's stand-in is in front, not the dock: nothing to give back.
+        assert_eq!(step(Now { elapsed: 300, ours_over_view: false, ..LINGERS }), Step::Wait);
+    }
+
+    #[test]
+    fn a_slow_task_view_does_not_lose_the_click_but_a_stale_one_is_dropped() {
+        assert_eq!(step(Now { elapsed: 1100, escaped: true, ..ASKED }), Step::Deliver);
+        assert_eq!(step(Now { elapsed: 1100, ..LINGERS }), Step::Deliver);
+        assert_eq!(step(Now { elapsed: 2500, ..LINGERS }), Step::Cancel);
+    }
+
+    #[test]
+    fn reopened_task_view_cancels_the_click() {
+        assert_eq!(step(Now { elapsed: 160, stable_ms: Some(10), ..ASKED }), Step::Cancel);
+        assert_eq!(step(Now { elapsed: 1200, stable_ms: Some(10), ..ASKED }), Step::Cancel);
+    }
+
+    #[test]
+    fn the_folded_dock_waits_for_the_mirror_but_not_forever() {
+        assert!(!opens_now(120, false));
+        assert!(opens_now(120, true));
+        assert!(opens_now(400, false));
+    }
+
+    #[test]
+    fn dock_lens_names_the_mouse_button() {
+        assert_eq!(Press::of(1), Some(Press::Left));
+        assert_eq!(Press::of(2), Some(Press::Right));
+        assert_eq!(Press::of(3), Some(Press::Middle));
+        assert_eq!(Press::of(4), None);
     }
 
     #[test]
