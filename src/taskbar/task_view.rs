@@ -113,6 +113,8 @@ pub(super) const OPEN_TIMER: usize = 22;
 /// A beat after Task View takes the foreground: its opening animation has
 /// covered the screen and the lens is mirroring the folded dock.
 pub(super) const OPEN_DELAY_MS: u32 = 120;
+/// How long its spring takes in Task View, next to the usual one.
+pub(super) const OPEN_PACE: f32 = 0.8;
 /// A dock that was out folds only now: Task View covers it, so nobody sees it.
 pub(super) const COVERED_MS: u32 = 200;
 
@@ -166,6 +168,18 @@ pub(super) const MIRROR_LOOK_MS: u32 = 15;
 /// The dock opens by then even without a mirror (Dock Lens isn't installed,
 /// or it shows another screen's dock).
 const MIRROR_WAIT_MS: u64 = 800;
+
+/// Alt+Tab shows the same Explorer window as Win+Tab, so the key held down
+/// tells them apart. It has no desktops to wait for: the dock is there at once.
+pub(super) fn opened_by_alt_tab() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_MENU, VK_RWIN};
+    let down = |k: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY| unsafe { GetAsyncKeyState(i32::from(k.0)) } < 0;
+    is_alt_tab(down(VK_MENU), down(VK_LWIN) || down(VK_RWIN))
+}
+
+fn is_alt_tab(alt: bool, win: bool) -> bool {
+    alt && !win
+}
 
 /// Whether the folded dock may spring out after `waited` ms.
 pub(super) fn opens_now(waited: u64, mirrored: bool) -> bool {
@@ -622,9 +636,18 @@ mod tests {
     fn the_folded_dock_waits_for_the_mirror_but_not_forever() {
         assert!(!opens_now(120, false));
         assert!(opens_now(120, true));
-        // Dock Lens waits 350 ms for the desktops to slide into place.
+        // Dock Lens waits 270 ms for the desktops to slide into place.
         assert!(!opens_now(400, false));
         assert!(opens_now(800, false));
+    }
+
+    #[test]
+    fn only_alt_without_win_is_alt_tab() {
+        assert!(is_alt_tab(true, false));
+        assert!(!is_alt_tab(false, true));
+        assert!(!is_alt_tab(true, true));
+        // Opened by a touchpad gesture or a button: Task View.
+        assert!(!is_alt_tab(false, false));
     }
 
     #[test]

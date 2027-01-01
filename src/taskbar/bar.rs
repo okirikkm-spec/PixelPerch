@@ -690,6 +690,21 @@ impl Bar {
         Ok(true)
     }
 
+    /// Out and in full at once, whatever was still moving.
+    pub fn show_at_once(&mut self) -> Result<()> {
+        self.cancel_fold();
+        self.visual.set_content_opacity(1.0)?;
+        self.dock.map_or(Ok(()), |d| self.jump_to(d))
+    }
+
+    /// `open_up` for Task View, a little quicker than elsewhere.
+    pub fn open_up_in_view(&mut self) -> Result<()> {
+        let usual = self.visual.swap_pace(super::pace() * super::task_view::OPEN_PACE);
+        let opened = self.open_up();
+        self.visual.swap_pace(usual);
+        opened
+    }
+
     pub fn open_up(&mut self) -> Result<()> {
         let reversing = self.tucking && !self.handle_shown;
         self.cancel_fold();

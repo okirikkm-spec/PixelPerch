@@ -158,6 +158,7 @@ impl Host {
         self.task_view = super::task_view::active();
         let entering = !was_view && self.task_view;
         let leaving = was_view && !self.task_view;
+        let alt_tab = entering && super::task_view::opened_by_alt_tab();
         if leaving {
             self.close_view_flyout();
         }
@@ -181,8 +182,11 @@ impl Host {
                 // moment later, when Task View is there to be seen and its
                 // desktops have slid past the dock's place. One that was out
                 // already folds once it is covered: before, that was a blink.
-                if next.place() == Place::Out {
+                // Alt+Tab has no desktops: there the dock is simply out.
+                if next.place() == Place::Out && !alt_tab {
                     self.arm_view_open(i, was_out);
+                } else if next.place() == Place::Out && !was_out && let Err(e) = self.bars[i].show_at_once() {
+                    log::debug(&format!("taskbar view open failed: {e}"));
                 }
                 self.bars[i].raise_for_task_view();
             } else if leaving && self.bars[i].pending_view_open {
@@ -268,7 +272,7 @@ impl Host {
     /// Opens dock `i` from its edge: the glass springs out, then the icons
     /// fade in. Drawn before it slides in: it may be out of date.
     fn open_dock(&mut self, i: usize) {
-        let ready = self.bars[i].open_up();
+        let ready = if self.task_view { self.bars[i].open_up_in_view() } else { self.bars[i].open_up() };
         self.redraw(i);
         if let Err(e) = ready.and_then(|_| self.bars[i].slide_in()) {
             log::debug(&format!("taskbar hide failed: {e}"));

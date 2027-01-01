@@ -289,6 +289,11 @@ impl IslandVisual {
         self.highlight_pace = self.pace;
     }
 
+    /// Springs the shape at `pace` from now on; returns the pace it had.
+    pub fn swap_pace(&mut self, pace: f32) -> f32 {
+        std::mem::replace(&mut self.pace, pace)
+    }
+
     pub fn set_dock_pace(&mut self, cfg: &crate::config::TaskbarCfg) {
         self.set_pace(cfg.speed.pace());
         self.highlight_pace = self.pace * 100.0 / cfg.hover_percent();
