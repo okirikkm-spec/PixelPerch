@@ -16,6 +16,7 @@ use super::ics::{self, Event};
 use super::remind;
 use super::words::DAY_MIN;
 use crate::clipboard::secret;
+use crate::clock_zone::calendar_day;
 use crate::config::{Rgba, data_dir};
 use crate::events::{AppEvent, EventSender};
 use crate::net::{self, Net};
@@ -372,25 +373,33 @@ pub fn check() -> Check {
     state().check.clone()
 }
 
-/// Whether an event lasting from `start` to `end` is on day `d`.
-fn touches(start: i64, end: i64, d: Day) -> bool {
+/// Whether an event lasting from `start` to `end` is within `from..to`.
+fn touches(start: i64, end: i64, (from, to): (i64, i64)) -> bool {
+    start < to && end.max(start + 1) > from
+}
+
+/// Whether an event is on day `d` of the Calendar tab, which is `hours` in
+/// kept times. An all-day one keeps its date in any time zone.
+fn shows_on(e: &Event, d: Day, hours: (i64, i64)) -> bool {
     let day = d.number() * DAY_MIN;
-    start < day + DAY_MIN && end.max(start + 1) > day
+    touches(e.start, e.end, if e.all_day { (day, day + DAY_MIN) } else { hours })
 }
 
 /// The events on day `d`, in their calendar's colour: all-day ones first.
 pub fn on(d: Day) -> Vec<(Rgba, Event)> {
+    let hours = calendar_day(d);
     let s = state();
     let colour = |id: u64| s.feeds.iter().find(|f| f.id == id).map_or(COLOURS[0], |f| f.colour);
-    let mut out: Vec<(Rgba, Event)> = s.events.iter().filter(|(_, e)| touches(e.start, e.end, d)).map(|(id, e)| (colour(*id), e.clone())).collect();
+    let mut out: Vec<(Rgba, Event)> = s.events.iter().filter(|(_, e)| shows_on(e, d, hours)).map(|(id, e)| (colour(*id), e.clone())).collect();
     out.sort_by_key(|(_, e)| (!e.all_day, e.start));
     out
 }
 
 /// The colours of the calendars with events on day `d`, once each.
 pub fn colours_on(d: Day) -> Vec<Rgba> {
+    let hours = calendar_day(d);
     let s = state();
-    let seen: HashSet<u64> = s.events.iter().filter(|(_, e)| touches(e.start, e.end, d)).map(|(id, _)| *id).collect();
+    let seen: HashSet<u64> = s.events.iter().filter(|(_, e)| shows_on(e, d, hours)).map(|(id, _)| *id).collect();
     s.feeds.iter().filter(|f| seen.contains(&f.id)).map(|f| f.colour).collect()
 }
 
@@ -458,11 +467,19 @@ mod tests {
     fn an_event_is_on_every_day_it_touches() {
         let d = Day { year: 2026, month: 12, day: 10 };
         let midnight = d.number() * DAY_MIN;
-        assert!(touches(midnight + 600, midnight + 660, d));
-        assert!(!touches(midnight + DAY_MIN, midnight + DAY_MIN + 60, d), "the next day's");
-        assert!(!touches(midnight - DAY_MIN, midnight, d), "yesterday's all-day event ends at midnight");
-        assert!(touches(midnight - 60, midnight + 60, d), "over midnight");
-        assert!(touches(midnight, midnight, d), "no length at all");
+        let day = (midnight, midnight + DAY_MIN);
+        assert!(touches(midnight + 600, midnight + 660, day));
+        assert!(!touches(midnight + DAY_MIN, midnight + DAY_MIN + 60, day), "the next day's");
+        assert!(!touches(midnight - DAY_MIN, midnight, day), "yesterday's all-day event ends at midnight");
+        assert!(touches(midnight - 60, midnight + 60, day), "over midnight");
+        assert!(touches(midnight, midnight, day), "no length at all");
+        // Ten hours behind: the day is later in kept times, an all-day event isn't.
+        let hours = (midnight + 600, midnight + 600 + DAY_MIN);
+        let e = |start, end, all_day| Event { title: "".into(), start, end, all_day };
+        assert!(!shows_on(&e(midnight + 540, midnight + 570, false), d, hours));
+        assert!(shows_on(&e(midnight + DAY_MIN + 60, midnight + DAY_MIN + 90, false), d, hours));
+        assert!(shows_on(&e(midnight, midnight + DAY_MIN, true), d, hours));
+        assert!(!shows_on(&e(midnight + DAY_MIN, midnight + 2 * DAY_MIN, true), d, hours));
     }
 
     fn followed(id: u64, link: &str) -> Feed {

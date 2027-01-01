@@ -252,7 +252,7 @@ Keep what you copy	שמור את מה שאתה מעתיק
 Kept in the Tools tab	נשמר בכרטיסיית הכלים
 Keyboard language	שפת המקלדת
 Time zone	אזור זמן
-Only the island and dock clocks change	רק לשעונים באי ובסרגל
+For the clocks on the island and dock, and the Calendar tab	לשעונים באי ובסרגל ולכרטיסיית לוח השנה
 Language	שפה
 Language and region	שפה ואזור
 Last: {}	אחרון: {}
@@ -384,6 +384,8 @@ On	מופעל
 On GitHub, every 10 minutes; they are installed when you say so	ב-GitHub, כל 10 דקות; הם מותקנים רק כשתבקש
 On the closed island, between the cover and the bars	באי הסגור, בין העטיפה לפסים
 On the island, 10 minutes before each one starts	באי, 10 דקות לפני תחילת כל אחד
+Time zone of the clocks	אזור הזמן של השעונים
+In the calendar too, when you chose one in General. Off: Windows' own time	גם בלוח השנה, אם בחרתם אזור בהגדרות הכלליות. כבוי: השעה של Windows
 On the left, under “Settings for my calendars”, pick a calendar.	בצד שמאל, תחת "Settings for my calendars", בחר לוח שנה.
 One moment	רגע אחד
 Only icons on the buttons	סמלים בלבד על הלחצנים

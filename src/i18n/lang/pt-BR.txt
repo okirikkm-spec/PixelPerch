@@ -227,7 +227,7 @@ Keep pill	Manter pílula
 Keep what you copy	Guardar o que você copia
 Kept in the Tools tab	Guardado na guia Ferramentas
 Time zone	Fuso horário
-Only the island and dock clocks change	Somente para os relógios da ilha e do dock
+For the clocks on the island and dock, and the Calendar tab	Para os relógios da ilha e da dock, e a aba Calendário
 Language	Idioma
 Language and region	Idioma e região
 Last: {}	Última: {}
@@ -340,6 +340,8 @@ Office took too long	O Office demorou demais
 On	Ativado
 On GitHub, every 10 minutes; they are installed when you say so	No GitHub, a cada 10 minutos; são instaladas quando você quiser
 On the island, 10 minutes before each one starts	Na ilha, 10 minutos antes de cada um começar
+Time zone of the clocks	Fuso horário dos relógios
+In the calendar too, when you chose one in General. Off: Windows' own time	Também no calendário, se você escolheu um em Geral. Desativado: a hora do Windows
 On the left, under “Settings for my calendars”, pick a calendar.	À esquerda, em “Configurações das minhas agendas”, escolha uma agenda.
 One moment	Um momento
 Only icons on the buttons	Apenas ícones nos botões

@@ -17,7 +17,7 @@
   [Dock Lens](DockLens/README.md) does that; the setup installs it too.
 - The Music tab's volume can be the PC's, the player's own in the mixer, or its
   own slider.
-- A time zone for the clocks, and a tab for the batteries of connected devices.
+- A time zone for the clocks and the calendar, and a tab for the batteries of connected devices.
 - Updates from the original are switched off, because they would replace this
   version.
 

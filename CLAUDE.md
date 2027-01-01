@@ -67,8 +67,9 @@ all, and put aside as `.bad` when it can't be read. Text is typed into a
 keys are reported, and edits take effect at once (`config/watch.rs`). The
 Settings window only changes single keys in the text (`settings/edit.rs`), so
 comments and order stay. The island and dock use general.clock_zone
-(a Windows time zone ID or "system"). The calendar and reminders stay on
-Windows time. src/clock_zone.rs only reads Windows time zone data.
+(a Windows time zone ID or "system"), and the Calendar tab shows and reads its
+times in it too unless calendar.clock_zone is off. Reminders and events are
+kept in Windows' local time; src/clock_zone.rs converts them for the tab.
 
 | Folder | What is in it |
 |---|---|

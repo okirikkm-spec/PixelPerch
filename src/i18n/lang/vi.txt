@@ -228,7 +228,7 @@ Keep pill	Giữ dạng con nhộng
 Keep what you copy	Lưu những gì bạn sao chép
 Kept in the Tools tab	Được lưu trong tab Công cụ
 Time zone	Múi giờ
-Only the island and dock clocks change	Chỉ áp dụng cho đồng hồ trên đảo và thanh dock
+For the clocks on the island and dock, and the Calendar tab	Cho đồng hồ trên island và dock, và thẻ Lịch
 Language	Ngôn ngữ
 Language and region	Ngôn ngữ & vùng
 Last: {}	Gần nhất: {}
@@ -342,6 +342,8 @@ Office took too long	Office mất quá nhiều thời gian
 On	Bật
 On GitHub, every 10 minutes; they are installed when you say so	Kiểm tra trên GitHub mỗi 10 phút. Chỉ cài đặt khi bạn đồng ý
 On the island, 10 minutes before each one starts	Trên island, 10 phút trước khi mỗi sự kiện bắt đầu
+Time zone of the clocks	Múi giờ của đồng hồ
+In the calendar too, when you chose one in General. Off: Windows' own time	Dùng cả trong lịch, nếu bạn đã chọn ở mục Chung. Tắt: giờ của Windows
 On the left, under “Settings for my calendars”, pick a calendar.	Ở bên trái, dưới “Cài đặt cho lịch của tôi” (“Settings for my calendars”), hãy chọn một lịch.
 One moment	Chờ một chút
 Only icons on the buttons	Chỉ biểu tượng trên các nút

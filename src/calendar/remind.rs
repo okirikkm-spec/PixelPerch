@@ -10,6 +10,7 @@ use windows::Win32::System::SystemInformation::GetLocalTime;
 
 use super::dates::{Day, distance};
 use super::words::DAY_MIN;
+use crate::clock_zone::calendar_day;
 use crate::events::{AppEvent, EventSender};
 use crate::{kept, log, net};
 
@@ -30,12 +31,6 @@ pub struct Reminder {
     pub said: bool,
     #[serde(default)]
     pub seen: bool,
-}
-
-impl Reminder {
-    pub fn day(&self) -> Day {
-        Day::from_number(self.at.div_euclid(DAY_MIN))
-    }
 }
 
 /// Now, as reminders count.
@@ -62,9 +57,10 @@ impl Reminders {
         r
     }
 
-    /// Those of a day, the first one first.
+    /// Those of a day as the Calendar tab shows it, the first one first.
     pub fn on(&self, d: Day) -> Vec<&Reminder> {
-        self.list.iter().filter(|r| r.day() == d).collect()
+        let (from, to) = calendar_day(d);
+        self.list.iter().filter(|r| (from..to).contains(&r.at)).collect()
     }
 
     /// The next ones to come.

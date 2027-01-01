@@ -556,7 +556,7 @@ impl App {
         };
         app.resize_content()?;
         overlay::set_click_through(hwnd, true);
-        crate::clock_zone::apply(&app.cfg.current.general.clock_zone);
+        crate::clock_zone::apply(&app.cfg.current.general.clock_zone, app.cfg.current.calendar.clock_zone);
         taskbar::sync(&app.cfg.current, &app.dev, &app.tx);
         app.update_foreground_watch();
         app.presence = app.compute_presence();
@@ -1832,7 +1832,7 @@ impl App {
     }
 
     fn apply_config(&mut self) {
-        crate::clock_zone::apply(&self.cfg.current.general.clock_zone);
+        crate::clock_zone::apply(&self.cfg.current.general.clock_zone, self.cfg.current.calendar.clock_zone);
         // Settings may have switched it already; the words are drawn again below.
         if crate::i18n::apply(&self.cfg.current.general.language) {
             // Changed in the file: an open Settings window follows too.

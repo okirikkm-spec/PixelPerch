@@ -227,7 +227,7 @@ Keep pill	保留胶囊
 Keep what you copy	保留复制的内容
 Kept in the Tools tab	已保存在“工具”标签页中
 Time zone	时区
-Only the island and dock clocks change	仅更改灵动岛和程序坞的时钟
+For the clocks on the island and dock, and the Calendar tab	用于灵动岛和程序坞的时钟以及日历标签页
 Language	语言
 Language and region	语言和区域
 Last: {}	上次：{}
@@ -340,6 +340,8 @@ Office took too long	Office 耗时过长
 On	开
 On GitHub, every 10 minutes; they are installed when you say so	每 10 分钟在 GitHub 上检查一次；经你同意后才安装
 On the island, 10 minutes before each one starts	在每个日程开始前 10 分钟显示在灵动岛上
+Time zone of the clocks	时钟的时区
+In the calendar too, when you chose one in General. Off: Windows' own time	在“常规”中选择时区后，日历也使用它。关闭：使用 Windows 时间
 On the left, under “Settings for my calendars”, pick a calendar.	在左侧“我的日历的设置”下，选择一个日历。
 One moment	请稍候
 Only icons on the buttons	按钮上仅显示图标

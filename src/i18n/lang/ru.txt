@@ -227,7 +227,7 @@ Keep pill	Оставить капсулу
 Keep what you copy	Сохранять скопированное
 Kept in the Tools tab	Сохранено на вкладке «Инструменты»
 Time zone	Часовой пояс
-Only the island and dock clocks change	Только для часов в верхней панели и на панели задач
+For the clocks on the island and dock, and the Calendar tab	Для часов на острове и панели и для вкладки «Календарь»
 Language	Язык
 Language and region	Язык и регион
 Last: {}	Последнее: {}
@@ -340,6 +340,8 @@ Office took too long	Office слишком долго не отвечал
 On	Вкл.
 On GitHub, every 10 minutes; they are installed when you say so	На GitHub, каждые 10 минут; устанавливаются по вашей команде
 On the island, 10 minutes before each one starts	На острове, за 10 минут до начала каждого
+Time zone of the clocks	Часовой пояс как у часов
+In the calendar too, when you chose one in General. Off: Windows' own time	И в календаре, если он выбран в разделе «Общие». Выкл.: время Windows
 On the left, under “Settings for my calendars”, pick a calendar.	Слева в разделе «Настройки моих календарей» выберите календарь.
 One moment	Минутку
 Only icons on the buttons	Только значки на кнопках

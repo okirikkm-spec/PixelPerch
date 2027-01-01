@@ -237,7 +237,7 @@ Keep what you copy	Kopyaladıklarınızı saklayın
 Kept in the Tools tab	Araçlar sekmesinde saklandı
 Keyboard language	Klavye dili
 Time zone	Saat dilimi
-Only the island and dock clocks change	Yalnızca ada ve dock saatleri için
+For the clocks on the island and dock, and the Calendar tab	Ada ve dock saatleri ile Takvim sekmesi için
 Language	Dil
 Language and region	Dil ve bölge
 Last: {}	Son çalan: {}
@@ -358,6 +358,8 @@ Office took too long	Office çok uzun sürdü
 On	Açık
 On GitHub, every 10 minutes; they are installed when you say so	GitHub her 10 dakikada bir kontrol edilir. Güncellemeler onayınızla yüklenir
 On the island, 10 minutes before each one starts	Adada, her biri başlamadan 10 dakika önce
+Time zone of the clocks	Saatlerin saat dilimi
+In the calendar too, when you chose one in General. Off: Windows' own time	Genel bölümünde seçtiyseniz takvimde de kullanılır. Kapalı: Windows saati
 On the left, under “Settings for my calendars”, pick a calendar.	Solda, “Takvimlerimin ayarları” altında bir takvim seçin.
 One moment	Bir saniye
 Only icons on the buttons	Düğmelerde yalnızca simgeler

@@ -227,7 +227,7 @@ Keep pill	कैप्सूल रखें
 Keep what you copy	कॉपी की गई चीज़ें रखें
 Kept in the Tools tab	टूल्स टैब में रखा गया
 Time zone	समय क्षेत्र
-Only the island and dock clocks change	केवल आइलैंड और डॉक की घड़ियों के लिए
+For the clocks on the island and dock, and the Calendar tab	आइलैंड और डॉक की घड़ियों और कैलेंडर टैब के लिए
 Language	भाषा
 Language and region	भाषा और क्षेत्र
 Last: {}	पिछला: {}
@@ -340,6 +340,8 @@ Office took too long	Office ने बहुत समय लिया
 On	चालू
 On GitHub, every 10 minutes; they are installed when you say so	GitHub पर, हर 10 मिनट में; आपके कहने पर इंस्टॉल होते हैं
 On the island, 10 minutes before each one starts	आइलैंड पर, हर इवेंट शुरू होने से 10 मिनट पहले
+Time zone of the clocks	घड़ियों का समय क्षेत्र
+In the calendar too, when you chose one in General. Off: Windows' own time	कैलेंडर में भी, अगर आपने सामान्य में कोई चुना है। बंद: Windows का समय
 On the left, under “Settings for my calendars”, pick a calendar.	बाईं ओर, “Settings for my calendars” के नीचे एक कैलेंडर चुनें।
 One moment	एक क्षण
 Only icons on the buttons	बटनों पर केवल आइकन

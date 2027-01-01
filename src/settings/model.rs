@@ -150,7 +150,7 @@ pub fn pages() -> Vec<Page> {
                     k!("Without it, right-click the island for Settings and Quit"),
                     toggle("general", "show_tray_icon", |c| c.general.show_tray_icon),
                 ),
-                row(k!("Time zone"), k!("Only the island and dock clocks change"), Control::ClockZone),
+                row(k!("Time zone"), k!("For the clocks on the island and dock, and the Calendar tab"), Control::ClockZone),
                 row(
                     k!("Screen"),
                     k!("Which monitor shows the island"),
@@ -564,6 +564,7 @@ pub fn pages() -> Vec<Page> {
             rows: vec![
                 row(k!("Your calendars"), k!("Google Calendar, Outlook or Todoist, by their secret link"), Control::Calendars),
                 row(k!("A note before events"), k!("On the island, 10 minutes before each one starts"), toggle("calendar", "notes", |c| c.calendar.notes)),
+                row(k!("Time zone of the clocks"), k!("In the calendar too, when you chose one in General. Off: Windows' own time"), toggle("calendar", "clock_zone", |c| c.calendar.clock_zone)),
             ],
         },
         Page {

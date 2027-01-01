@@ -121,7 +121,7 @@ pub struct General {
     /// `zh-CN`, `es`, `fr`, `de`, `hi`, `ja`, `ko`, `ru`, `vi`, `tr`. Anything else
     /// follows Windows too.
     pub language: String,
-    /// A Windows time zone ID for the dock and island, or "system".
+    /// A Windows time zone ID for the dock, island and calendar, or "system".
     pub clock_zone: String,
     /// Themes that don't choose an accent of their own use Windows' accent
     /// colour, and follow it when it changes. Off: the usual cyan.
@@ -405,11 +405,14 @@ pub struct AiApp {
 pub struct CalendarCfg {
     /// A note on the island shortly before a followed calendar's events.
     pub notes: bool,
+    /// Its times are in `general.clock_zone`, as on the island and dock. Off:
+    /// Windows' own time.
+    pub clock_zone: bool,
 }
 
 impl Default for CalendarCfg {
     fn default() -> Self {
-        Self { notes: true }
+        Self { notes: true, clock_zone: true }
     }
 }
 
