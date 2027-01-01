@@ -52,6 +52,10 @@ while closed: what it needs starts in `on_open` and stops in `on_close`. Two
 work from the start: reminders are waited for (only while there are any), and
 screen time is counted. Both end when their tab is switched off (`Drop`).
 
+The pointer opens the island on the tab last used (`first_tab` in `app.rs`),
+after a restart too (`data\last-tab.json`). One a notification opened doesn't
+count until it is picked.
+
 To add a tab: a variant in `PanelId` (names, title, glyph), a line in
 `make_panel` (`app.rs`), its `Action` variant (`ui/hit.rs`), its place in
 `PANELS` (`config/mod.rs`), a `picture_` test, and the README. People who have a

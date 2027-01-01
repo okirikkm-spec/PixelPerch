@@ -22,8 +22,6 @@ use crate::window::tray::TrayCommand;
 use offer::{Found, Offer};
 
 pub const PAGE: &str = "https://github.com/Rover1218/PixelPerch";
-/// Where people can support the project with a coffee or a monthly amount.
-pub const SPONSOR: &str = "https://github.com/sponsors/Rover1218";
 /// Where the newest release keeps its files. Only if set while building: this
 /// fork has no feed of its own, and the original's would put the original in
 /// its place.

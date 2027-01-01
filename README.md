@@ -319,6 +319,7 @@ the Store has a folder of its own, which **Settings, Data & about** opens.
 | Screenshots, until you delete them | `screenshots\` |
 | Wallpapers you picked, and a copy of your own one | `wallpapers\` |
 | The last things opened from Search | `search.json` |
+| The tab last used, so the island opens on it | `last-tab.json` |
 | Notes | `notes.json` |
 | Reminders, until a week after their time | `reminders.json` |
 | The links of the calendars you follow, always encrypted (their events are not kept) | `calendars.json` |

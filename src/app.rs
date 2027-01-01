@@ -235,8 +235,11 @@ pub struct App {
     shot_whole: bool,
     /// The wallpaper section a new picture comes from every day.
     daily_from: Option<crate::wallpaper::sources::Section>,
-    /// The calendar was opened for want of music, not picked.
-    stood_in: bool,
+    /// The tab last used, which the pointer opens the island on. A tab a
+    /// notification opened doesn't count until it is picked.
+    last_tab: Option<PanelId>,
+    /// What the file says it is.
+    last_tab_kept: Option<PanelId>,
     tray: Tray,
     taskbar_created: u32,
     /// Single-instance mutex; released early on Restart.
@@ -485,6 +488,7 @@ impl App {
         crate::music::panel::set_volume_mode(cfg.music.volume);
         let panels = arrange_panels(&panel_ids(&cfg), Vec::new(), &tx);
         config::watch::spawn(config::data_dir(), tx.clone());
+        let last_tab = PanelId::from_config_name(&crate::kept::load::<String>(&last_tab_file()));
         let mut app = App {
             cfg: ConfigHolder { current: cfg },
             config_text: read_config_text(),
@@ -549,7 +553,8 @@ impl App {
             picker: None,
             shot_whole: false,
             daily_from: None,
-            stood_in: false,
+            last_tab,
+            last_tab_kept: last_tab,
             tray,
             taskbar_created,
             mutex,
@@ -768,7 +773,7 @@ impl App {
         } else if let Some(idx) = self.panels.iter().position(|p| p.id() == id) {
             // Straight onto the tab (expanding opens it).
             self.active = idx;
-            self.stood_in = false;
+            self.last_tab = Some(id);
             self.expand();
         }
         self.size == SizeClass::Expanded && self.panels[self.active].id() == id
@@ -846,6 +851,7 @@ impl App {
             }
             if self.size.is_popup() {
                 if self.cursor_inside() {
+                    self.active = self.own_tab();
                     self.expand();
                 } else {
                     self.close_popup();
@@ -1451,6 +1457,7 @@ impl App {
         }
         let _ = self.visual.fade_content(0.0, FADE_OUT_MS, 0);
         self.with_active(|p, ctx| p.on_close(ctx));
+        self.keep_last_tab();
         if let Err(e) = self.place(self.rest_size(), true) {
             log::debug(&format!("collapse failed: {e}"));
         }
@@ -1476,6 +1483,7 @@ impl App {
             (ControlsAction::Notch, Some(idx)) => {
                 // Collapsed: open straight onto the tab (expand opens it).
                 self.active = idx;
+                self.last_tab = Some(PanelId::Controls);
                 self.expand();
                 if self.size == SizeClass::Expanded {
                     self.held_until = Some(unsafe { GetTickCount64() } + DOCK_HOLD_MS);
@@ -1485,11 +1493,20 @@ impl App {
         }
     }
 
-    /// Opened by the pointer: the calendar instead of an empty Music tab.
-    fn pick_first_tab(&mut self) {
-        let at = |id| self.panels.iter().position(|p| p.id() == id);
+    /// The tab to open on when nothing asks for another.
+    fn own_tab(&self) -> usize {
+        let ids: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
         let playing = self.panels.iter().any(|p| p.live().is_some());
-        (self.active, self.stood_in) = first_tab(self.active, at(PanelId::Music), at(PanelId::Calendar), playing, self.stood_in);
+        first_tab(self.last_tab, &ids, playing)
+    }
+
+    /// Writes the tab last used down for the next start, if it is another.
+    fn keep_last_tab(&mut self) {
+        let Some(id) = self.last_tab.filter(|_| self.last_tab != self.last_tab_kept) else { return };
+        match crate::kept::save(&last_tab_file(), &id.config_name()) {
+            Ok(()) => self.last_tab_kept = Some(id),
+            Err(e) => log::debug(&format!("last tab not kept: {e}")),
+        }
     }
 
     /// Wheel steps towards the next tab (`delta` > 0) or the one before.
@@ -1506,8 +1523,8 @@ impl App {
     }
 
     fn select_tab(&mut self, id: PanelId) {
-        self.stood_in = false;
         let Some(idx) = self.panels.iter().position(|p| p.id() == id) else { return };
+        self.last_tab = Some(id);
         if idx == self.active {
             return;
         }
@@ -2000,9 +2017,9 @@ impl App {
             return;
         }
         if self.dwell.update(inside, now, delay) {
-            self.pick_first_tab();
             let ids: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
-            self.active = tab_on_open(self.popups.current(now), &ids, self.active);
+            let own = self.own_tab();
+            self.active = tab_on_open(self.popups.current(now), &ids, own);
             self.expand();
             return;
         }
@@ -2694,6 +2711,7 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
+        self.keep_last_tab();
         taskbar::shutdown();
         tools::convert::end();
         foreground::stop();
@@ -2791,14 +2809,20 @@ fn held_open(until: Option<u64>, now: u64) -> bool {
     until.is_some_and(|t| now < t)
 }
 
-/// The tab to open with `active` last used, and whether the calendar stands
-/// in for Music: it does while nothing plays, until music is back.
-fn first_tab(active: usize, music: Option<usize>, calendar: Option<usize>, playing: bool, stood_in: bool) -> (usize, bool) {
-    match (music, calendar) {
-        (Some(m), Some(c)) if active == m && !playing => (c, true),
-        (Some(m), Some(c)) if active == c && playing && stood_in => (m, false),
-        _ => (active, stood_in),
+/// The tab to open: the one last used. With none yet, or switched off since,
+/// the first; the calendar instead of a Music tab with nothing playing.
+fn first_tab(last: Option<PanelId>, ids: &[PanelId], playing: bool) -> usize {
+    let at = |id| ids.iter().position(|i| *i == id);
+    if let Some(i) = last.and_then(at) {
+        return i;
     }
+    let silent = ids.first() == Some(&PanelId::Music) && !playing;
+    if silent { at(PanelId::Calendar).unwrap_or(0) } else { 0 }
+}
+
+/// Where the tab last used is kept, by its config name.
+fn last_tab_file() -> std::path::PathBuf {
+    config::data_dir().join("last-tab.json")
 }
 
 /// What a click on the dock's battery opens.
@@ -3012,14 +3036,19 @@ mod tests {
     }
 
     #[test]
-    fn the_calendar_stands_in_for_silent_music_only() {
-        let (m, c) = (Some(0), Some(1));
-        assert_eq!(first_tab(0, m, c, false, false), (1, true));
-        assert_eq!(first_tab(1, m, c, true, true), (0, false));
-        // Picked by hand, it stays; other tabs always do.
-        assert_eq!(first_tab(1, m, c, true, false), (1, false));
-        assert_eq!(first_tab(4, m, c, false, false), (4, false));
-        assert_eq!(first_tab(0, m, None, false, false), (0, false));
+    fn the_island_opens_on_the_tab_last_used() {
+        use PanelId::{Calendar, Music, Notes};
+        let ids = [Music, Calendar, Notes];
+        assert_eq!(first_tab(Some(Notes), &ids, true), 2);
+        assert_eq!(first_tab(Some(Notes), &ids, false), 2);
+        // Music too, though nothing plays.
+        assert_eq!(first_tab(Some(Music), &ids, false), 0);
+        // None yet, or switched off: the first, the calendar for silent music.
+        assert_eq!(first_tab(None, &ids, true), 0);
+        assert_eq!(first_tab(None, &ids, false), 1);
+        assert_eq!(first_tab(Some(Notes), &ids[..2], true), 0);
+        assert_eq!(first_tab(Some(Notes), &[Calendar, Music], false), 0);
+        assert_eq!(first_tab(None, &[Music], false), 0);
     }
 
     #[test]
